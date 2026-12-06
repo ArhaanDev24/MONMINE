@@ -39,7 +39,11 @@ The setup opens in the terminal:
 
 1. It checks the PC: CPU, RAM, and whether it's a laptop.
 2. Choose **[N] Start a new mining group**.
-3. Paste your **Monero wallet address**. If you don't have one, press **H** for a step-by-step guide (Cake Wallet on your phone, or Feather Wallet on a computer). MONMINE checks the address's checksum, so a typo can't send your money to the wrong address.
+3. Paste your **Monero wallet address**:
+   - No wallet yet? Press **H** for a step-by-step guide (Cake Wallet on your phone, or Feather Wallet on a computer). There's also the [full wallet guide](docs/WALLET.md).
+   - Wallet on your phone? Press **P**, and paste the address on your phone after setup.
+
+   MONMINE checks the address's checksum, so a typo can't send your money to the wrong address.
 4. Pick a pool (SupportXMR is recommended) and give the PC a name.
 5. MONMINE installs itself and starts mining. It shows your **group PIN** in big digits, for example **`4827`**.
 
@@ -60,6 +64,23 @@ Press **1**, type the **4‑digit PIN**, and confirm the PC's name. That's all. 
 The PIN is only used to join. After that, each PC uses a long secret key it received from the hub. After 5 wrong PINs from one PC, that PC is blocked from joining for 10 minutes. You can change the PIN any time in **Settings** on the hub.
 
 After setup, type `monmine` anywhere to open the menu.
+
+## Your Monero wallet, step by step
+
+**Full guide: [docs/WALLET.md](docs/WALLET.md)**, with every step and every error message explained. The short version:
+
+1. **Make a wallet** (3 minutes):
+   - **Phone:** install **Cake Wallet** → **Create New Wallet** → **Monero**.
+   - **Computer:** install **Feather** (featherwallet.org) → **Create new wallet**.
+2. **Write the secret words on paper.** They *are* your money. No photos, never share them. MONMINE never asks for them.
+3. **Copy your main address.** It starts with **4** and is 95 characters long.
+   - **Cake:** Receive → *primary* address.
+   - **Feather:** Wallet → Keys → *Primary address*.
+4. **Connect MONMINE** on the hub PC. Either:
+   - paste the address during setup; or
+   - type **P** during setup, then on your phone open the web address setup shows (for example `http://192.168.1.20:8080`), enter the PIN, and paste the address into **Connect your Monero wallet**.
+5. **Check it:** run `monmine doctor`. It should say *"pool … accepts your wallet and sends work"*. After 10–30 minutes, your PCs appear on supportxmr.com when you paste your address there.
+6. **Change it later:** on the hub, `monmine` → **Wallet & pool**. All PCs switch by themselves.
 
 ## Getting paid
 

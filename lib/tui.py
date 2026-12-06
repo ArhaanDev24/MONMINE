@@ -320,13 +320,14 @@ WALLET_HELP = """
     1. Install %(b)sCake Wallet%(r)s from the App Store / Google Play.
     2. Tap %(b)sCreate New Wallet%(r)s → choose %(b)sMonero (XMR)%(r)s → give it a name.
     3. It shows your %(b)ssecret words%(r)s (16 or 25 words, the "seed"). Write them on paper.
-    4. Tap %(b)sReceive%(r)s and copy the address (starts with 4). Send it to this PC
-       (e.g. email/AirDrop it to yourself) and paste it below.
+    4. Tap %(b)sReceive%(r)s and copy the address that starts with %(b)s4%(r)s (if it starts with 8,
+       switch to the %(b)sprimary%(r)s address). Then either paste it below (AirDrop, email or
+       notes to yourself), or press %(b)sP%(r)s and paste it on your phone after setup.
 
   %(o)sCOMPUTER — Feather Wallet%(r)s %(d)s(Mac, Windows, Linux)%(r)s
     1. Download from %(b)sfeatherwallet.org%(r)s and open it.
     2. %(b)sCreate new wallet%(r)s → write down the %(b)ssecret words%(r)s it shows (the seed).
-    3. Open the %(b)sReceive%(r)s tab, right-click the address → %(b)sCopy address%(r)s, paste below.
+    3. Menu %(b)sWallet → Keys%(r)s → copy the %(b)sPrimary address%(r)s (starts with 4), paste below.
 
   %(y)s🔒 Keep the secret words safe:%(r)s
     • They ARE your money: anyone with them can take it, without them it's gone.
@@ -341,21 +342,37 @@ def show_wallet_help():
     print(WALLET_HELP % {"b": BOLD, "r": RESET, "o": ORANGE + BOLD, "d": DIM, "y": GOLD + BOLD})
 
 
-def ask_wallet(default=""):
+def ask_wallet(default="", allow_later=False):
     print("""
-    Your earnings are paid to %syour own Monero wallet%s. Paste its address below
-    (starts with 4 or 8). Just press %sH%s + Enter if you don't have a wallet yet.
-""" % (BOLD, RESET, BOLD, RESET))
+    Your earnings are paid to %syour own Monero wallet%s. Paste its main address
+    below (it starts with 4).
+      %sH%s  I don't have a wallet yet: show me how to make one (3 minutes)%s
+""" % (BOLD, RESET, BOLD, RESET, ("\n      %sP%s  My wallet is on my phone: I'll paste the address there later"
+                                   % (BOLD, RESET)) if allow_later else ""))
     while True:
         v = ask("Monero wallet address" + ("" if default else " (or H for help)"), default)
         if v.strip().lower() in ("h", "help", "?"):
             show_wallet_help()
             continue
+        if allow_later and v.strip().lower() in ("p", "later", "phone"):
+            ok_line("OK! When setup is done, MONMINE shows a web address to open on your phone.")
+            note("Your PCs wait (without mining) until you paste the wallet address there.")
+            return ""
         ok, msg = mm.check_address(v)
-        if ok:
-            ok_line(msg + " — checksum verified, no typos")
-            return mm.clean_address(v)
-        bad_line(msg)
+        if not ok:
+            bad_line(msg)
+            continue
+        addr = mm.clean_address(v)
+        if addr.startswith("8"):
+            # SupportXMR & co. pay subaddresses too, but not every pool does; the
+            # main address works everywhere.
+            note("This is a %ssubaddress%s (starts with 8). It works with most pools, but your wallet's" % (BOLD, RESET))
+            note("main address (starts with 4) works with every pool. In Cake Wallet: Receive → primary")
+            note("address; in Feather: Wallet → Keys → Primary address.")
+            if not confirm("Use this subaddress anyway?", default=False):
+                continue
+        ok_line(msg + " — checksum verified, no typos")
+        return addr
 
 
 def payout_note(pool_url, wallet):
@@ -415,13 +432,13 @@ def write_local(worker, laptop):
 def wizard_new(laptop):
     cfg = mm.load()
     section("2. Your Monero wallet")
-    wallet = ask_wallet(cfg["WALLET"] if cfg["ROLE"] == "hub" else "")
+    wallet = ask_wallet(cfg["WALLET"] if cfg["ROLE"] == "hub" else "", allow_later=True)
     while True:
         pool = ask_pool()
         print("    %sChecking that this network can reach the pool…%s" % (DIM, RESET), end="\r", flush=True)
-        ok, msg = mm.pool_check(pool["POOL_URL"], pool["POOL_TLS"], wallet)
+        ok, msg = mm.pool_check(pool["POOL_URL"], pool["POOL_TLS"], wallet or None)
         if not ok and pool.get("BACKUP_POOL_URL"):
-            ok_b, msg_b = mm.pool_check(pool["BACKUP_POOL_URL"], pool["BACKUP_POOL_TLS"], wallet)
+            ok_b, msg_b = mm.pool_check(pool["BACKUP_POOL_URL"], pool["BACKUP_POOL_TLS"], wallet or None)
             if ok_b:
                 ok, msg = True, "main pool unreachable, but the backup pool works: %s" % msg_b
         print(" " * 60, end="\r")
@@ -450,7 +467,8 @@ def wizard_new(laptop):
         bad_line("This PC doesn't seem to be connected to a network: other PCs won't be able to join.")
         note("Connect it to your Wi-Fi/router, then run: monmine setup")
     section("Summary")
-    print("    Wallet   %s%s%s" % (BOLD, wallet[:12] + "…" + wallet[-12:], RESET))
+    print("    Wallet   %s%s%s" % (BOLD, wallet[:12] + "…" + wallet[-12:] if wallet
+                                     else "you'll paste it on your phone after setup", RESET))
     print("    Pool     %s" % pool["POOL_URL"])
     print("    Group    %s  (this PC is the hub the others join)" % group)
     print("    This PC  %s%s" % (worker, "  (laptop: cool mode)" if laptop else ""))
@@ -600,9 +618,21 @@ def finished():
     header("%s%sYou're mining!%s" % (GREEN, BOLD, RESET), frame=2)
     print("  This PC mines in the background, starts by itself after a restart, and")
     print("  keeps going until you stop it. Type %smonmine%s any time to watch.\n" % (BOLD, RESET))
+    if cfg["ROLE"] == "hub" and not cfg["WALLET"]:
+        show_wallet_link(cfg)
     if cfg["ROLE"] == "hub":
         show_code(cfg, title=False)
     pause()
+
+
+def show_wallet_link(cfg):
+    """No wallet yet: tell the user how to paste it from their phone."""
+    url = "http://%s:%s" % (mm.lan_ip(), cfg["HUB_PORT"])
+    section("Last step: connect your wallet from your phone")
+    print("    1. On your phone (same Wi-Fi), open:  %s%s%s" % (ORANGE + BOLD, url, RESET))
+    print("    2. Type the PIN:                      %s%s%s" % (BOLD, cfg["GROUP_PIN"], RESET))
+    print("    3. Paste your wallet address in the orange box and tap %sConnect wallet%s." % (BOLD, RESET))
+    print("    %sAll PCs start digging within 15 seconds. (Or here: monmine → Wallet & pool.)%s\n" % (DIM, RESET))
 
 
 def show_code(cfg, title=True):
@@ -893,14 +923,17 @@ def change_wallet(cfg):
         print("  The wallet is managed on the hub PC. Run %smonmine%s there → “Wallet & pool”." % (BOLD, RESET))
         pause()
         return 0
-    print("  Current wallet: %s%s%s" % (BOLD, cfg["WALLET"], RESET))
+    print("  Current wallet: %s%s%s" % (BOLD, cfg["WALLET"] or "none yet: choose Connect wallet below", RESET))
     print("  Current pool:   %s\n" % cfg["POOL_URL"])
     print("  Every PC in the group switches automatically within ~15 seconds.\n")
-    k = choose([("w", "Change wallet", ""), ("p", "Change pool", ""), ("h", "Wallet help", "how to get a Monero wallet"),
+    if not cfg["WALLET"]:
+        show_wallet_link(cfg)
+    k = choose([("w", "Change wallet" if cfg["WALLET"] else "Connect wallet", "paste the address here"),
+                ("p", "Change pool", ""), ("h", "Wallet help", "how to get a Monero wallet"),
                 ("b", "Back", "")])
     if k == "w":
         wallet = ask_wallet()
-        if confirm("Send all future earnings to this new wallet?"):
+        if not cfg["WALLET"] or confirm("Send all future earnings to this new wallet?"):
             mm.save_values(mm.CONF, {"WALLET": wallet})
             ok_line("Saved.")
     elif k == "p":
@@ -1023,7 +1056,8 @@ def menu():
             ("a", "Add another PC", "show the PIN" if cfg["ROLE"] == "hub" else ""),
             ("g", "Stop mining on all PCs" if group_on else "Start mining on all PCs", ""),
             ("s", "Stop this PC" if me and me["online"] else "Start this PC", ""),
-            ("w", "Wallet & pool", "where your earnings go"),
+            ("w", "Wallet & pool", "where your earnings go" if cfg["WALLET"] or cfg["ROLE"] != "hub"
+             else ORANGE + "connect your wallet to start mining!" + RESET),
             ("c", "Check everything", "finds and explains connection or pool problems"),
             ("l", "Logs", ""),
             ("x", "Settings", "PIN, laptop mode, tune, update, uninstall"),

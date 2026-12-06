@@ -206,7 +206,9 @@ def check_pool(r, cfg, group):
     if wallet_ok:
         r.ok("wallet %s…%s is valid" % (wallet[:6], wallet[-6:]))
     else:
-        r.bad("wallet problem: %s" % why, "on the hub: monmine wallet")
+        r.bad("wallet problem: %s" % why,
+              "connect it on the hub: monmine → Wallet & pool, or paste it on your phone at http://%s:%s"
+              % (cfg["HUB_ADDRS"].split()[0] if cfg["HUB_ADDRS"] else mm.lan_ip(), cfg["HUB_PORT"]))
     pools = [(group.get("POOL_URL", ""), group.get("POOL_TLS", "true"))]
     if group.get("BACKUP_POOL_URL"):
         pools.append((group["BACKUP_POOL_URL"], group.get("BACKUP_POOL_TLS", "true")))

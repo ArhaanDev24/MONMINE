@@ -214,7 +214,7 @@ class Hub:
         return {
             "group": self.cfg["GROUP_NAME"], "mining": self.mining, "nodes": nodes, "total": total,
             "online": sum(1 for n in nodes if n["online"]),
-            "wallet": self.masked_wallet(), "pool": self.cfg["POOL_URL"],
+            "wallet": self.masked_wallet(), "pool": self.cfg["POOL_URL"], "wallet_set": bool(self.cfg["WALLET"]),
             "balance": self.balance, "hub_uptime": int(now - self.started),
             "xmr_day": mm.xmr_per_day(total[2] or total[1] or total[0], self.network),
             "events": list(self.events)[-10:], "join_locked": self.join_locked(), "now": now,
@@ -224,7 +224,7 @@ class Hub:
         net = mm.network_stats()
         if net:
             self.network = net
-        b = mm.pool_balance(wallet, pool)
+        b = mm.pool_balance(wallet, pool) if wallet else None
         if b is not None:
             if self.balance and b["paid_xmr"] > self.balance["paid_xmr"] + 1e-9:
                 self.event("payout", "Payout received: %s sent to your wallet!"
@@ -233,6 +233,20 @@ class Hub:
             self.balance = b
 
     def control(self, body):
+        if "wallet" in body:
+            cfg = self.reload()
+            if cfg["WALLET"]:
+                # Anyone with the PIN can open the web page, so it may only connect
+                # the FIRST wallet; changing it is done on the hub PC itself.
+                return {"error": "A wallet is already connected. To change it, use the hub PC: "
+                                 "monmine → Wallet & pool."}
+            ok, why = mm.check_address(str(body["wallet"])[:400])
+            if not ok:
+                return {"error": why}
+            mm.save_values(mm.CONF, {"WALLET": mm.clean_address(str(body["wallet"]))})
+            self.reload()
+            self.event("wallet", "Wallet connected! Every PC starts digging for it within 15 seconds.")
+            return {"ok": True, "message": why}
         if "mining" in body:
             self.mining = bool(body["mining"])
             self.event("control", "Group mining switched %s" % ("ON" if self.mining else "OFF"))
@@ -542,6 +556,10 @@ class Agent:
         group = state.get("group")
         if not group or not group.get("WALLET"):
             self.stop_xmrig()
+            if group is not None or self.hub:
+                self.status = ("waiting for your wallet address: open http://%s:%s on your phone to paste it"
+                               % (mm.lan_ip(), cfg["HUB_PORT"]) if self.hub else
+                               "waiting for the group's wallet address (set it on the hub)")
             return
         ok, why = mm.check_address(group["WALLET"])
         if not ok:
@@ -661,6 +679,9 @@ PAGE = r"""<!DOCTYPE html>
  button.sec{background:#2a2f3a}
  #login{max-width:360px;margin:12vh auto;background:var(--card);padding:24px;border-radius:14px;text-align:center}
  input{width:100%;padding:12px;border-radius:8px;border:1px solid var(--line);background:#0e1014;color:var(--fg);font:28px monospace;letter-spacing:12px;text-align:center;margin:12px 0}
+ #wcard{background:var(--card);border:1px solid var(--acc);border-radius:12px;padding:16px 18px;margin:16px 0} #wcard h2{margin:0 0 6px;font-size:18px}
+ #wcard textarea{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:#0e1014;color:var(--fg);font:14px monospace;word-break:break-all;margin:6px 0 10px}
+ #wcard details{margin-top:12px;color:var(--mut)} #wcard summary{cursor:pointer;color:var(--fg)} #wcard li{margin:4px 0}
  #toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--acc);color:#fff;padding:10px 18px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .4s}
 </style></head><body>
 <div id="toast"></div>
@@ -670,6 +691,18 @@ PAGE = r"""<!DOCTYPE html>
 <header><div><h1><span>MONMINE</span> <span id="gname" style="color:var(--fg)"></span></h1>
 <div class="mut" id="sub">loading…</div></div>
 <div style="margin-left:auto"><button id="toggle" onclick="toggle()">…</button></div></header>
+<div id="wcard" hidden>
+ <h2>Connect your Monero wallet</h2>
+ <p>Your PCs are ready to dig. Paste your wallet's <b>main address</b> (it starts with <b>4</b>) and every PC starts mining for it within 15 seconds.</p>
+ <textarea id="waddr" rows="3" placeholder="4…" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+ <button onclick="setWallet()">Connect wallet</button> <span id="wmsg"></span>
+ <details><summary>I don't have a wallet yet</summary><ol>
+  <li>Install <b>Cake Wallet</b> (App Store / Google Play) on this phone and open it.</li>
+  <li>Set a PIN, tap <b>Create New Wallet</b>, choose <b>Monero</b> and give it a name.</li>
+  <li>Write the <b>secret words</b> on paper. Never share, photograph or type them into a website: they are your money.</li>
+  <li>Tap <b>Receive</b>, copy the address that starts with <b>4</b> (choose the <i>primary</i> address if the one shown starts with 8), then paste it above.</li>
+ </ol></details>
+</div>
 <canvas id="scene" width="240" height="60"></canvas>
 <div class="kpis">
  <div class="kpi"><span class="mut">Group hashrate</span><b id="hr">–</b></div>
@@ -691,6 +724,10 @@ async function api(p,body){const r=await fetch(p,{method:body?'POST':'GET',heade
 async function login(){$('err').textContent='';const r=await fetch('api/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('pin').value})});const j=await r.json();
  if(j.secret){key=j.secret;localStorage.setItem('mmkey',key);start()}else $('err').textContent=j.error||'wrong PIN'}
 $('pin').addEventListener('keyup',e=>{if(e.key==='Enter')login()});
+async function setWallet(){$('wmsg').textContent='checking…';$('wmsg').style.color='';
+ const j=await api('api/control',{wallet:$('waddr').value.trim()});
+ if(j.error){$('wmsg').textContent='✗ '+j.error;$('wmsg').style.color='var(--bad)'}
+ else{$('wmsg').textContent='';toast('✓ Wallet connected! Your PCs start digging for it.');tick()}}
 async function toggle(){if(data.mining&&!confirm('Stop mining on ALL PCs in the group?'))return;await api('api/control',{mining:!data.mining});tick()}
 function toast(t){$('toast').textContent=t;$('toast').style.opacity=1;clearTimeout(window.tt);window.tt=setTimeout(()=>$('toast').style.opacity=0,4500)}
 // ── pixel scene (same sprites as the terminal) ──
@@ -720,7 +757,8 @@ async function tick(){
   if(seen===null){seen=new Set(d.nodes.map(n=>n.id));lastEvent=d.now}
   d.nodes.forEach(n=>{if(!seen.has(n.id)){seen.add(n.id);walk[n.id]=0;toast('⛏ '+n.name+' joined the dig!')}});
   (d.events||[]).forEach(e=>{if(e.t>lastEvent){lastEvent=e.t;if(e.kind!=='join')toast(e.text)}});
-  $('gname').textContent=d.group;$('sub').textContent='Wallet '+d.wallet+' · '+d.pool+' · updated '+new Date().toLocaleTimeString();
+  $('wcard').hidden=d.wallet_set!==false;
+  $('gname').textContent=d.group;$('sub').textContent=(d.wallet_set===false?'No wallet connected yet':'Wallet '+d.wallet)+' · '+d.pool+' · updated '+new Date().toLocaleTimeString();
   $('toggle').textContent=d.mining?'■ Stop all mining':'▶ Start all mining';$('toggle').className=d.mining?'sec':'';
   $('hr').textContent=hr(d.total[1]||d.total[0]);$('up').textContent=d.nodes.filter(n=>n.mining).length+' / '+d.nodes.length;
   $('est').textContent=xmr(d.xmr_day);$('bal').textContent=d.balance?xmr(d.balance.pending_xmr):'n/a';
