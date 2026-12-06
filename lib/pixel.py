@@ -28,6 +28,8 @@ PALETTE = {
     "G": (238, "#444444"),  # dark grey (offline)
     "d": (101, "#87875f"),  # dirt / ground
 }
+SKY = (17, 17, 18)  # backdrop of the terminal scene: a navy night sky
+
 # Each PC gets its own helmet (H) and shirt (C) colours, picked from its id.
 OUTFITS = [
     ((208, "#ff8700"), (31, "#0087af")),   # orange helmet, blue shirt
@@ -185,7 +187,10 @@ class Canvas:
                     self.px[Y][X] = c
 
     def to_ansi(self, bg=None):
-        """Two pixel rows per text line using '▀'."""
+        """Two pixel rows per text line. Solid cells are a space with a background
+        colour, not the "█" glyph: block glyphs don't fill the whole cell in many
+        terminals (macOS Terminal, or any line spacing other than 1), and the
+        uncovered strip showed up as black lines through the picture."""
         lines = []
         for y in range(0, self.h, 2):
             top, bot = self.px[y], self.px[y + 1] if y + 1 < self.h else [None] * self.w
@@ -200,7 +205,7 @@ class Canvas:
                 elif b is None:
                     code, ch = "\033[0;38;5;%dm" % t, "▀"
                 elif t == b:
-                    code, ch = "\033[0;38;5;%dm" % t, "█"
+                    code, ch = "\033[0;48;5;%dm" % t, " "
                 else:
                     code, ch = "\033[0;38;5;%d;48;5;%dm" % (t, b), "▀"
                 if code != last:
@@ -238,6 +243,14 @@ def scene(miners, frame, width_cells, mining=True):
     cv = Canvas(w, h)
     cx = w // 2
     pot_x, pot_y = cx - pot_w // 2, h - len(POTATO) - 1
+    # night-sky backdrop: every cell gets both colours, so no terminal shows gaps
+    for y in range(h - 1):
+        col = SKY[0] if y < 6 else SKY[1] if y < 14 else SKY[2]
+        for x in range(w):
+            cv.px[y][x] = col
+    for k in range(0, w, 7):  # a few twinkling stars
+        if (k * 7 + frame) % 5:
+            cv.px[(k * 13) % 9][(k * 11 + 3) % w] = 250 if (k + frame) % 3 else 231
     # ground
     for x in range(w):
         cv.px[h - 1][x] = PALETTE["d"][0]
@@ -310,6 +323,7 @@ def preview_png(path, miners, frame=0, scale=8):
         rgb[h[0]] = h[1]
         rgb[c[0]] = c[1]
     rgb[242], rgb[238] = PALETTE["g"][1], PALETTE["G"][1]
+    rgb.update({17: "#00005f", 18: "#000087", 235: "#262626", 231: "#ffffff", 250: "#bcbcbc"})
     lines = None
     # rebuild the canvas directly to avoid parsing ANSI
     import re
@@ -337,6 +351,8 @@ def preview_png(path, miners, frame=0, scale=8):
                 bot = fg
             elif ch == "█":
                 top = bot = fg
+            elif ch == " " and bg is not None:
+                top = bot = bg
             for yy, col in ((row * 2, top), (row * 2 + 1, bot)):
                 if col is not None:
                     img.putpixel((x, yy), tuple(int(rgb.get(col, "#ff00ff")[i:i + 2], 16) for i in (1, 3, 5)))
