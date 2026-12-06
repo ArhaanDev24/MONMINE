@@ -65,7 +65,43 @@ DEFAULTS = {
     "XMRIG_VERSION": "v6.27.0",
     # set on the hub by "Update all PCs": every PC updates itself to this version
     "UPDATE_TO": "",
+    "MODE": "",                 # group mining mode: full | balanced | eco | night ("" = automatic)
+    "POWER_PRICE": "",          # electricity price per kWh (group setting), e.g. 8
+    "CURRENCY": "USD",          # currency of POWER_PRICE, e.g. INR, USD, EUR
 }
+
+# ── mining modes ─────────────────────────────────────────────────────────────
+# key: (name, description, % of CPU threads, XMRig priority (None = group's), yield to other apps)
+MODES = {
+    "full": ("Full speed", "all CPU threads, normal priority (for PCs that only mine)", 100, None, False),
+    "balanced": ("Balanced", "about 3/4 of the CPU, low priority: the PC stays smooth to use", 75, 1, True),
+    "eco": ("Eco / quiet", "about half the CPU, lowest priority: cool, quiet, less electricity", 50, 0, True),
+    "night": ("Night", "Eco from 08:00 to 22:00, Full speed from 22:00 to 08:00", None, None, None),
+}
+MODE_ORDER = ("full", "balanced", "eco", "night")
+NIGHT_START, NIGHT_END = 22, 8
+
+
+def resolve_mode(cfg, group=None, pc_mode="", hour=None):
+    """(chosen mode, mode in effect right now). pc_mode = this PC's own choice on
+    the hub; otherwise the group's; otherwise laptops Eco and desktops Full speed."""
+    chosen = pc_mode if pc_mode in MODES else (group or {}).get("MODE", "")
+    if chosen not in MODES:
+        laptop = cfg.get("LAPTOP") == "1"
+        chosen = "eco" if laptop and cfg.get("LAPTOP_MODE", "cool") == "cool" else "full"
+    now = chosen
+    if chosen == "night":
+        import time
+        h = time.localtime().tm_hour if hour is None else hour
+        now = "full" if (h >= NIGHT_START or h < NIGHT_END) else "eco"
+    return chosen, now
+
+
+def mode_label(chosen, now=None):
+    name = MODES.get(chosen, MODES["full"])[0]
+    if chosen == "night" and now:
+        return "%s (%s now)" % (name, MODES[now][0].split(" /")[0].lower())
+    return name
 
 POOLS = [
     # (name, url, tls, note)
@@ -805,24 +841,27 @@ def _pool(url, tls, wallet, worker):
     }
 
 
-def xmrig_config(cfg, group):
-    """cfg = local settings; group = wallet/pool settings (from the hub)."""
+def xmrig_config(cfg, group, mode=None):
+    """cfg = local settings; group = wallet/pool settings (from the hub);
+    mode = the mining mode in effect (full | balanced | eco)."""
+    if mode not in ("full", "balanced", "eco"):
+        mode = resolve_mode(cfg, group)[1]
+    _, _, share, prio, gentle = MODES[mode]
     worker = cfg["WORKER_NAME"]
     donate = max(int(group.get("DONATE_LEVEL", 0) or 0), int(cfg.get("MIN_DONATE", 0) or 0))
     pools = [_pool(group["POOL_URL"], group.get("POOL_TLS", "true"), group["WALLET"], worker)]
     if group.get("BACKUP_POOL_URL"):
         pools.append(_pool(group["BACKUP_POOL_URL"], group.get("BACKUP_POOL_TLS", "true"),
                            group["WALLET"], worker))
-    cool = laptop_cool(cfg)
     cpu = {
         "enabled": True, "huge-pages": True, "huge-pages-jit": False, "hw-aes": None,
-        # laptops in cool mode: low priority so the laptop stays usable
-        "priority": 1 if cool else int(group.get("CPU_PRIORITY", cfg["CPU_PRIORITY"]) or 3),
-        "memory-pool": False, "yield": cool, "max-threads-hint": 50 if cool else 100, "asm": True,
+        # Balanced/Eco: low priority and yielding, so the PC stays usable
+        "priority": prio if prio is not None else int(group.get("CPU_PRIORITY", cfg["CPU_PRIORITY"]) or 3),
+        "memory-pool": False, "yield": gentle, "max-threads-hint": share, "asm": True,
     }
     if cfg["THREADS"] not in ("", "auto"):
         n = int(cfg["THREADS"])
-        cpu["rx"] = [-1] * (max(1, n // 2) if cool else n)
+        cpu["rx"] = [-1] * max(1, (n * share + 99) // 100)
     return {
         "api": {"id": None, "worker-id": worker},
         # Only reachable from this computer; the agent reports stats to the hub.
@@ -850,7 +889,146 @@ def xmrig_config(cfg, group):
 
 
 def laptop_cool(cfg):
-    return cfg.get("LAPTOP") == "1" and cfg.get("LAPTOP_MODE", "cool") == "cool"
+    """Kept for older callers: True when this PC mines gently by default."""
+    return resolve_mode(cfg)[1] != "full"
+
+
+# ── electricity ──────────────────────────────────────────────────────────────
+def cpu_watts_per_thread(cpu, laptop=False):
+    """(watts per RandomX mining thread, kind of CPU, usual CPU power limit)."""
+    import re
+    n = (cpu or "").lower()
+    if "apple m" in n or n.startswith("apple"):
+        return 2.0, "Apple Silicon", 30.0
+    mobile = laptop or "mobile" in n or re.search(r"\d{4,5}(u|y|h|hs|hx|hk|g[1-7])\b", n)
+    if mobile:
+        if re.search(r"\d(h|hs|hx|hk)\b", n):
+            return 5.0, "laptop CPU", 45.0
+        return 3.5, "laptop CPU", 25.0
+    old = re.search(r"core\(tm\) 2|core 2|pentium|celeron|athlon|phenom|\bfx-|i[3579]-[234]\d{3}", n)
+    if old:
+        return 10.0, "older desktop CPU", 95.0
+    return 7.0, "desktop CPU", 125.0  # per thread, up to the usual package limit
+
+
+def rest_of_pc_watts(cpu, laptop=False):
+    """Power the rest of the PC adds while it works (board, RAM, fans, PSU)."""
+    n = (cpu or "").lower()
+    if laptop:
+        return 5.0
+    if "apple" in n or platform.system() == "Darwin":
+        return 4.0  # Mac mini / iMac logic board
+    return 20.0
+
+
+def estimate_watts(cpu, threads, laptop=False):
+    per, _, cap = cpu_watts_per_thread(cpu, laptop)
+    return wall_watts(min(cap, per * max(0, threads)), cpu, laptop)
+
+
+def wall_watts(cpu_watts, cpu, laptop=False):
+    """CPU power -> power from the wall socket (power supply losses + the rest of the PC)."""
+    return cpu_watts * 1.15 + rest_of_pc_watts(cpu, laptop)
+
+
+def parse_powermetrics(text):
+    """CPU power in watts from `powermetrics --samplers cpu_power` (Apple Silicon or Intel)."""
+    import re
+    m = re.search(r"CPU Power:\s*([\d.]+)\s*mW", text)
+    if m:
+        return float(m.group(1)) / 1000.0
+    m = re.search(r"package power[^:\n]*:\s*([\d.]+)\s*W", text, re.I)
+    if m:
+        return float(m.group(1))
+    return None
+
+
+class PowerMeter:
+    """Measures this PC's CPU power where the OS allows it (the background service
+    runs as root): macOS powermetrics, Linux RAPL. read() -> watts or None."""
+    RAPL = "/sys/class/powercap"
+
+    def __init__(self):
+        self.prev = None
+        self.mac_w, self.mac_at, self.mac_ok = None, 0.0, platform.system() == "Darwin"
+
+    def _rapl_total(self):
+        total, rng = 0, 0
+        try:
+            for d in sorted(os.listdir(self.RAPL)):
+                if d.count(":") != 1:  # top-level packages only (intel-rapl:0, not intel-rapl:0:1)
+                    continue
+                base = os.path.join(self.RAPL, d)
+                with open(os.path.join(base, "name")) as f:
+                    if not f.read().startswith("package"):
+                        continue
+                with open(os.path.join(base, "energy_uj")) as f:
+                    total += int(f.read())
+                try:
+                    with open(os.path.join(base, "max_energy_range_uj")) as f:
+                        rng += int(f.read())
+                except OSError:
+                    pass
+        except OSError:
+            return None
+        return (total, rng) if total else None
+
+    def read(self):
+        import time
+        if self.mac_ok:
+            if time.time() - self.mac_at > 300:
+                self.mac_at = time.time()
+                out = _quiet_output(["/usr/bin/powermetrics", "-n", "1", "-i", "1000", "--samplers", "cpu_power"])
+                w = parse_powermetrics(out)
+                if w is None and not out:
+                    self.mac_ok = False  # not allowed (not root) or not available
+                self.mac_w = w
+            return self.mac_w
+        if IS_WINDOWS:
+            return None
+        cur = self._rapl_total()
+        if cur is None:
+            return None
+        now = time.time()
+        prev, self.prev = self.prev, (cur, now)
+        if not prev or now - prev[1] < 1:
+            return None
+        delta = cur[0] - prev[0][0]
+        if delta < 0 and cur[1]:
+            delta += cur[1]  # counter wrapped
+        return max(0.0, delta / 1e6 / (now - prev[1])) if delta >= 0 else None
+
+
+CURRENCY_SIGNS = {"USD": "$", "EUR": "€", "GBP": "£", "INR": "₹", "JPY": "¥", "CNY": "¥", "KRW": "₩",
+                  "AUD": "A$", "CAD": "C$", "BRL": "R$", "RUB": "₽", "TRY": "₺", "PKR": "Rs ", "NGN": "₦"}
+
+
+def fmt_money(x, cur):
+    if x is None:
+        return "n/a"
+    sign = "-" if x < 0 else ""
+    x = abs(x)
+    s = CURRENCY_SIGNS.get((cur or "").upper())
+    num = ("%.2f" % x) if x >= 0.1 or x == 0 else ("%.3f" % x)
+    return sign + (s + num if s else num + " " + (cur or "").upper())
+
+
+_price = {"at": 0, "cur": "", "value": None}
+
+
+def xmr_price(cur, max_age=1800):
+    """Price of 1 XMR in a currency (CoinGecko), or None."""
+    import time
+    cur = (cur or "USD").lower()
+    if _price["cur"] == cur and time.time() - _price["at"] < max_age:
+        return _price["value"]
+    try:
+        d = http_json("https://api.coingecko.com/api/v3/simple/price?ids=monero&vs_currencies=" + cur, timeout=8)
+        v = float(d["monero"][cur])
+    except Exception:
+        return _price["value"] if _price["cur"] == cur else None
+    _price.update(at=time.time(), cur=cur, value=v)
+    return v
 
 
 def write_json(path, obj, mode=0o600):

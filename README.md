@@ -153,6 +153,8 @@ You rarely need these, because the menu does everything.
 | `monmine tune` | Find the fastest thread count for this PC |
 | `monmine logs` / `update` | Miner log / update MONMINE |
 | `monmine uninstall` | Remove the background service, keep the folder and settings |
+| `monmine mode` [full\|balanced\|eco\|night] | Mining mode for this PC (no argument: choose for all PCs or one) |
+| `monmine power` | Electricity use and cost; set your price per kWh |
 | `monmine remove` | **Delete MONMINE completely** from this PC (asks you to type DELETE) |
 | `monmine defender` | Windows: open Windows Security to allow the miner |
 | `monmine setup` | Run the setup again (create or join a different group) |
@@ -182,6 +184,28 @@ The usual suspects:
 - **Windows 10/11 (64-bit):** nothing. MONMINE installs Python if needed. If your network is marked *Public*, MONMINE offers to switch it to *Private*, so the PCs can find each other.
 - **Linux:** any distro with systemd. Missing packages are installed with apt, dnf, yum, pacman, zypper or apk.
 - Every PC needs a **64-bit** CPU and OS, and must be on the **same network as the hub**. If a PC can't find the hub, choose *[J] Join a group by address* and type the address that the hub shows under *Add another PC*.
+
+## Mining modes
+
+Choose how hard each PC works: **`monmine` → [M] Mining mode**, the dashboard on your phone, or `monmine mode eco` on a PC.
+
+| Mode | What it does |
+|---|---|
+| **Full speed** | All CPU threads. For PCs that only mine. Default on desktops. |
+| **Balanced** | About ¾ of the CPU at low priority: the PC stays smooth while you use it. |
+| **Eco / quiet** | About half the CPU at the lowest priority: cool, quiet fans, less electricity. Default on laptops. |
+| **Night** | Eco from 08:00 to 22:00, Full speed from 22:00 to 08:00 (each PC's own clock). |
+
+Set one mode for all PCs, or give a single PC its own. Laptops never mine on battery, whatever the mode.
+
+## Electricity
+
+MONMINE shows how much power each PC uses while mining, the energy per day, and with your electricity price what it costs and whether mining pays off. Look in the dashboard, under **`monmine` → [E] Electricity**, or run `monmine power`.
+
+- **Measured** on Macs (`powermetrics`) and most Linux PCs (RAPL), because the background service may read the CPU's power sensors.
+- **Estimated** elsewhere (Windows), from the CPU model and how many threads mine. Estimated values show a `~`.
+- Plus an allowance for the rest of the PC and power-supply losses. A plug-in power meter at the wall can read a little different.
+- Set your price per kWh and currency during setup, in **[E] Electricity**, or on the web dashboard. Earnings use the live XMR price in your currency, from CoinGecko.
 
 ## Remove MONMINE
 

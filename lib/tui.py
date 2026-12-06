@@ -38,9 +38,9 @@ if mm.IS_WINDOWS:
 COLOR = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None and os.environ.get("TERM") != "dumb"
 if COLOR:
     ORANGE, GOLD, GREEN, RED, BLUE = "\033[38;5;208m", "\033[38;5;179m", "\033[38;5;77m", "\033[38;5;203m", "\033[38;5;75m"
-    DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
+    DIM, BOLD, RESET, CYAN = "\033[2m", "\033[1m", "\033[0m", "\033[38;5;80m"
 else:
-    ORANGE = GOLD = GREEN = RED = BLUE = DIM = BOLD = RESET = ""
+    ORANGE = GOLD = GREEN = RED = BLUE = DIM = BOLD = RESET = CYAN = ""
 ANSI = re.compile(r"\033\[[0-9;?]*[A-Za-z]")
 
 
@@ -461,6 +461,12 @@ def wizard_new(laptop):
     note("XMRig, the mining engine, is free software. By default 100% of the rewards go to you.")
     donate = "1" if confirm("Donate 1% of hashrate to the XMRig developers?", default=False) else "0"
 
+    section("5. Mining mode")
+    mode = choose_mode(cfg.get("MODE") or "", auto_ok=True)
+    section("6. Electricity (optional)")
+    note("With your electricity price, MONMINE shows what mining costs and whether it pays off.")
+    price, cur = ask_power_price(cfg)
+
     keep = cfg["ROLE"] == "hub" and cfg["GROUP_PIN"] and cfg["GROUP_SECRET"]
     pin = cfg["GROUP_PIN"] if keep else mm.new_pin()
     secret = cfg["GROUP_SECRET"] if keep else mm.new_token(32)
@@ -472,13 +478,17 @@ def wizard_new(laptop):
                                      else "you'll paste it on your phone after setup", RESET))
     print("    Pool     %s" % pool["POOL_URL"])
     print("    Group    %s  (this PC is the hub the others join)" % group)
-    print("    This PC  %s%s" % (worker, "  (laptop: cool mode)" if laptop else ""))
+    print("    This PC  %s%s" % (worker, "  (laptop: mines only when plugged in)" if laptop else ""))
+    print("    Mode     %s" % (mm.MODES[mode][0] if mode else "automatic (Full speed; Eco on laptops)"))
+    if price:
+        print("    Power    %s per kWh" % mm.fmt_money(float(price), cur))
     print()
     if not confirm("Start mining with these settings?"):
         return False
     values = {"ROLE": "hub", "GROUP_NAME": group, "GROUP_PIN": pin, "GROUP_SECRET": secret,
               "HUB_ADDRS": mm.hub_addresses(), "HUB_PORT": cfg["HUB_PORT"] or "8080",
-              "WALLET": wallet, "DONATE_LEVEL": donate}
+              "WALLET": wallet, "DONATE_LEVEL": donate,
+              "MODE": mode, "POWER_PRICE": price, "CURRENCY": cur}
     values.update(pool)
     mm.save_values(mm.CONF, values)
     write_local(worker, laptop)
@@ -741,6 +751,11 @@ class Scene:
         return self.banners[-1][1] if self.banners else ""
 
 
+def fmt_w(w):
+    w = w or 0
+    return ("%.0f" % w) if w >= 10 else ("%.1f" % w)
+
+
 def render_dashboard(data, err, frame, scene, notice="", demo=False):
     width, height = term_size()
     mining = bool(data and data["mining"])
@@ -773,19 +788,35 @@ def render_dashboard(data, err, frame, scene, notice="", demo=False):
         ]
         out.append("  " + "  ".join("%s%-15s%s" % (DIM, c[0], RESET) for c in cards))
         out.append("  " + "  ".join("%s%s%-15s%s" % (BOLD, ORANGE, c[1], RESET) for c in cards))
+        pw = data.get("power")
+        if pw:
+            cur = pw.get("currency", "USD")
+            cards = [("POWER", "%s W" % fmt_w(pw.get("power_w"))),
+                     ("ENERGY / DAY", "%.2f kWh" % (pw.get("kwh_day") or 0)),
+                     ("COST / DAY", mm.fmt_money(pw.get("cost_day"), cur) if pw.get("price_set") else "set price (S)"),
+                     ("EARNS / DAY", mm.fmt_money(pw.get("earn_day"), cur) if pw.get("earn_day") is not None else "n/a")]
+            out.append("  " + "  ".join("%s%-15s%s" % (DIM, c[0], RESET) for c in cards))
+            out.append("  " + "  ".join("%s%s%-15s%s" % (BOLD, CYAN, c[1], RESET) for c in cards))
+            if pw.get("profit_day") is not None:
+                p = pw["profit_day"]
+                out.append("  %s%s%s" % (GREEN if p >= 0 else RED,
+                           ("▲ %s profit a day after electricity" % mm.fmt_money(p, cur)) if p >= 0 else
+                           ("▼ electricity costs %s a day more than mining earns" % mm.fmt_money(-p, cur)), RESET))
         out.append("  %swallet %s · pool %s%s" % (DIM, data["wallet"], data["pool"], RESET))
         out.append("")
         wide = width >= 96
-        hdr = "  %s  %-16s %11s %11s %9s  %s%s" % (DIM, "PC", "NOW", "15 MIN", "SHARES",
+        hdr = "  %s  %-16s %11s %11s %9s %7s  %s%s" % (DIM, "PC", "NOW", "15 MIN", "SHARES", "POWER",
                                                   "STATUS" if not wide else "UPTIME     STATUS", RESET)
         out.append(hdr)
         for n in data["nodes"]:
             dot = (GREEN + "●" if n["mining"] else GOLD + "●" if n["online"] else RED + "●") + RESET
             hr_now = n["hashrate"][0] or n["hashrate"][1]
             status = ("🔋 " if n.get("battery") else "") + (n["status"] or "")
-            row = "  %s %-16s %11s %11s %9s  " % (
+            watts = n.get("power_w") or 0
+            pw_txt = ("%s%s W" % ("" if n.get("power_src") == "measured" else "~", fmt_w(watts))) if watts else "–"
+            row = "  %s %-16s %11s %11s %9s %7s  " % (
                 dot, (n["name"] or "?")[:16], mm.fmt_hr(hr_now), mm.fmt_hr(n["hashrate"][2]),
-                "%d/%d" % (n.get("shares_good") or 0, n.get("shares_total") or 0))
+                "%d/%d" % (n.get("shares_good") or 0, n.get("shares_total") or 0), pw_txt)
             if wide:
                 row += "%-10s " % (mm.fmt_uptime(n["uptime"]) if n["online"] else "–")
             out.append(row + DIM + status + RESET)
@@ -871,22 +902,38 @@ class Demo:
     def __call__(self):
         t = time.time() - self.t0
         net = {"difficulty": 6.8e11, "reward": 0.6}
-        nodes = [self.node("hub-mac", "My-Mac", "macOS", 2450 + 40 * (int(t) % 3), t)]
+        nodes = [self.node("hub-mac", "My-Mac", "macOS", 2450 + 40 * (int(t) % 3), t,
+                           power_w=21.6, power_src="measured", mode="", mode_now="full",
+                           status="digging · Full speed")]
         if t > 6:
-            nodes.append(self.node("mini-2", "Mac-mini", "macOS", 2610, t - 6))
+            nodes.append(self.node("mini-2", "Mac-mini", "macOS", 2610, t - 6, power_w=19.8, power_src="measured",
+                                   mode="night", pc_mode="night", mode_now="full",
+                                   status="digging · Night (full now)"))
         if t > 14:
             on_batt = 30 < t < 45
             nodes.append(self.node("hp-lap", "HP-Laptop", "Windows", 0 if on_batt else 1720, t - 14, laptop=True,
                                    battery=on_batt, mining=not on_batt,
-                                   status="resting: on battery (plug in to mine)" if on_batt else "digging · cool laptop mode"))
+                                   status="resting: on battery (plug in to mine)" if on_batt else "digging · Eco / quiet",
+                                   power_w=0 if on_batt else 21.1, power_src="estimated", mode="eco", mode_now="eco"))
         for i, n in enumerate(nodes):
             n["outfit"] = i
         total = [sum(n["hashrate"][i] for n in nodes) for i in range(3)]
+        price_xmr, price_kwh = 27000.0, 8.0  # pretend: INR
+        for n in nodes:
+            n.setdefault("power_w", 0)
+            n["xmr_day"] = mm.xmr_per_day(n["hashrate"][2], net)
+            n["kwh_day"] = n["power_w"] * 24 / 1000
+        watts = sum(n["power_w"] for n in nodes)
+        xday = mm.xmr_per_day(total[2], net)
+        cost, earn = watts * 24 / 1000 * price_kwh, xday * price_xmr
+        power = {"power_w": watts, "kwh_day": watts * 24 / 1000, "cost_day": cost, "earn_day": earn,
+                 "profit_day": earn - cost, "currency": "INR", "price_set": True, "xmr_price": price_xmr}
         events = [{"t": self.t0 + 25, "kind": "share", "text": "First share found by Mac-mini! The potato cracks."}] if t > 25 else []
         return {"group": "Home miners", "mining": True, "nodes": nodes, "total": total, "online": len(nodes),
                 "wallet": "44AFFq…QBEP3A", "pool": "pool.supportxmr.com:443",
                 "balance": {"pending_xmr": 0.000012 * t / 10, "paid_xmr": 0, "pool": "SupportXMR", "hashrate": total[2]},
-                "xmr_day": mm.xmr_per_day(total[2], net), "events": events, "join_locked": False, "now": self.t0}
+                "xmr_day": mm.xmr_per_day(total[2], net), "events": events, "join_locked": False, "now": self.t0,
+                "power": power, "mode": ""}
 
 
 def status(cfg):
@@ -949,16 +996,131 @@ def change_wallet(cfg):
     return 0
 
 
+def choose_mode(current="", auto_ok=False):
+    """Pick a mining mode. Returns its key ("" = automatic when auto_ok)."""
+    opts = []
+    for key in mm.MODE_ORDER:
+        name, desc = mm.MODES[key][:2]
+        mark = " ✓" if key == current else ""
+        opts.append((key[0], name + mark, desc))
+    if auto_ok:
+        opts.append(("a", "Automatic" + (" ✓" if not current else ""), "Full speed on desktops, Eco on laptops"))
+    k = choose(opts, "Mode")
+    if k == "a":
+        return ""
+    return next(key for key in mm.MODE_ORDER if key[0] == k)
+
+
+def ask_power_price(cfg):
+    """(price per kWh as text, currency code); price "" = not set."""
+    cur = ask("Currency (USD, EUR, GBP, INR …)", (cfg.get("CURRENCY") or "USD").upper(),
+              lambda v: (v.strip().isalpha() and 2 <= len(v.strip()) <= 5, "ok" if v.strip().isalpha() else "a code like USD or INR")).strip().upper()
+    def check(v):
+        if v.strip() == "":
+            return True, "skipped (you can set it later in Settings)"
+        try:
+            ok = float(v.replace(",", ".")) >= 0
+        except ValueError:
+            ok = False
+        return ok, ("ok" if ok else "a number, like 8 or 0.25")
+    v = ask("Price of 1 kWh of electricity in %s (Enter to skip)" % cur, cfg.get("POWER_PRICE") or "", check).strip()
+    if not v:
+        return "", cur
+    return "%g" % float(v.replace(",", ".")), cur
+
+
+def mode_screen(cfg):
+    clear()
+    header("%sMining mode%s" % (BOLD, RESET))
+    data, err = fetch(cfg, timeout=3)
+    if not data:
+        bad_line("Can't reach the hub: %s" % err)
+        pause()
+        return
+    group_mode = data.get("mode") or ""
+    print("  Group mode: %s%s%s\n" % (BOLD, mm.MODES[group_mode][0] if group_mode else "Automatic", RESET))
+    for key in mm.MODE_ORDER:
+        print("    %s%-12s%s %s" % (BOLD, mm.MODES[key][0], RESET, mm.MODES[key][1]))
+    print()
+    nodes = data["nodes"][:9]
+    for i, n in enumerate(nodes, 1):
+        own = n.get("pc_mode")
+        mode = mm.mode_label(n.get("mode") or "", n.get("mode_now")) if (n.get("mode") or "") else "automatic"
+        print("    %s[%d]%s %-16s %s%s%s" % (ORANGE, i, RESET, n["name"][:16], mode,
+                                         DIM + "  (own setting)" + RESET if own else "", ""))
+    print()
+    opts = [("a", "Set the mode for all PCs", "")] + \
+           [(str(i), n["name"][:16], "set this PC's own mode") for i, n in enumerate(nodes, 1)] + [("b", "Back", "")]
+    k = choose(opts)
+    if k == "b":
+        return
+    if k == "a":
+        mode = choose_mode(group_mode, auto_ok=True)
+        body = {"mode": mode}
+    else:
+        n = nodes[int(k) - 1]
+        print("\n  %s%s%s:" % (BOLD, n["name"], RESET))
+        opts = [(key[0], mm.MODES[key][0], mm.MODES[key][1]) for key in mm.MODE_ORDER]
+        opts.append(("g", "Same as the group", ""))
+        kk = choose(opts, "Mode")
+        mode = "" if kk == "g" else next(key for key in mm.MODE_ORDER if key[0] == kk)
+        body = {"mode": mode, "node": n["id"]}
+    try:
+        r = mm.hub_call(cfg, "/api/control", body)
+        if r.get("error"):
+            bad_line(r["error"])
+        else:
+            ok_line("Saved. The PCs switch within about 15 seconds.")
+    except Exception as e:
+        bad_line("The hub didn't answer: %s" % e)
+    pause()
+
+
+def power_screen(cfg):
+    clear()
+    header("%sElectricity%s" % (BOLD, RESET))
+    data, err = fetch(cfg, timeout=3)
+    pw = (data or {}).get("power") or {}
+    if data:
+        cur = pw.get("currency", "USD")
+        print("  Your PCs use about %s%s W%s while mining: %.2f kWh a day.\n" % (
+            BOLD, fmt_w(pw.get("power_w")), RESET, pw.get("kwh_day") or 0))
+        for n in data["nodes"]:
+            if n.get("power_w"):
+                print("    %-16s %7s W  %s%s%s" % (n["name"][:16], fmt_w(n["power_w"]),
+                      DIM, "measured" if n.get("power_src") == "measured" else "estimated from its CPU", RESET))
+        print()
+        if pw.get("price_set"):
+            print("  Cost %s/day · earns %s/day" % (mm.fmt_money(pw.get("cost_day"), cur),
+                                                  mm.fmt_money(pw.get("earn_day"), cur)))
+            print()
+    note("Measured where the computer allows it (Macs, most Linux PCs), otherwise estimated")
+    note("from the CPU and how hard it mines. The wall socket can read a little higher.")
+    print()
+    cfg = mm.load()
+    if cfg["ROLE"] != "hub":
+        cfg.setdefault("CURRENCY", "USD")
+    price, cur = ask_power_price(dict(cfg, CURRENCY=pw.get("currency") or cfg.get("CURRENCY"),
+                                      POWER_PRICE=cfg.get("POWER_PRICE", "")))
+    try:
+        r = mm.hub_call(cfg, "/api/control", {"power_price": price or "0", "currency": cur})
+        if r.get("error"):
+            bad_line(r["error"])
+        else:
+            ok_line("Saved for the whole group." if price else "Saved. No price set: only power and kWh are shown.")
+    except Exception as e:
+        bad_line("The hub didn't answer: %s" % e)
+    pause()
+
+
 def settings_menu(cfg):
     header("%sSettings%s" % (BOLD, RESET))
     opts = []
     if cfg["ROLE"] == "hub":
         opts.append(("p", "Change the group PIN", "current: %s (PCs that already joined keep working)" % cfg["GROUP_PIN"]))
         opts.append(("o", "Remove offline PCs from the list", ""))
-    if cfg.get("LAPTOP") == "1":
-        cool = mm.laptop_cool(cfg)
-        opts.append(("l", "Laptop mode: %s" % ("COOL" if cool else "FULL SPEED"),
-                     "switch to %s" % ("full speed when plugged in (runs hot)" if cool else "cool (~half CPU, quiet)")))
+    opts += [("m", "Mining mode", "Full speed, Balanced, Eco or Night, for all PCs or one"),
+             ("e", "Electricity price", "to see what mining costs and whether it pays off")]
     opts += [("t", "Tune for max speed", "benchmark thread counts (~5 min)"),
              ("u", "Update MONMINE", ""), ("s", "Run setup again", "create or join a different group"),
              ("x", "Remove MONMINE completely from this PC", ""), ("b", "Back", "")]
@@ -975,10 +1137,10 @@ def settings_menu(cfg):
         except Exception as e:
             bad_line(str(e))
         pause()
-    elif k == "l":
-        mm.save_values(mm.LOCAL_CONF, {"LAPTOP_MODE": "full" if mm.laptop_cool(cfg) else "cool"})
-        ok_line("Saved. The miner restarts with the new mode within ~15 seconds.")
-        pause()
+    elif k == "m":
+        mode_screen(cfg)
+    elif k == "e":
+        power_screen(cfg)
     elif k == "t":
         run_bin("tune")
         pause()
@@ -1102,6 +1264,46 @@ def update_screen(cfg):
         pause()
 
 
+def mode_hint(data, me):
+    if me and me.get("mode_now"):
+        return "this PC: " + mm.mode_label(me.get("mode") or "", me.get("mode_now"))
+    return "Full speed, Balanced, Eco or Night"
+
+
+def power_hint(data):
+    pw = (data or {}).get("power") or {}
+    if not pw.get("power_w"):
+        return "power use and cost"
+    txt = "%s W · %.2f kWh/day" % (fmt_w(pw["power_w"]), pw.get("kwh_day") or 0)
+    if pw.get("cost_day") is not None:
+        txt += " · %s/day" % mm.fmt_money(pw["cost_day"], pw.get("currency"))
+    else:
+        txt += " · set your price"
+    return txt
+
+
+def mode_cli(cfg, args):
+    """monmine mode [full|balanced|eco|night|auto]: this PC's own mode."""
+    if not args:
+        return mode_screen(cfg) or 0
+    want = args[0].lower()
+    want = {"auto": "", "group": "", "max": "full", "quiet": "eco"}.get(want, want)
+    if want not in mm.MODES and want != "":
+        print("Modes: full, balanced, eco, night (or auto = same as the group)")
+        return 1
+    nid = mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID")
+    try:
+        r = mm.hub_call(cfg, "/api/control", {"mode": want, "node": nid})
+    except Exception as e:
+        print("The hub didn't answer: %s" % e)
+        return 1
+    if r.get("error"):
+        print(r["error"])
+        return 1
+    print("This PC now mines in %s mode (within ~15 seconds)." % (mm.MODES[want][0] if want else "the group's"))
+    return 0
+
+
 def menu():
     asked_rejoin = False
     while True:
@@ -1155,9 +1357,11 @@ def menu():
             ("s", "Stop this PC" if me and me["online"] else "Start this PC", ""),
             ("w", "Wallet & pool", "where your earnings go" if cfg["WALLET"] or cfg["ROLE"] != "hub"
              else ORANGE + "connect your wallet to start mining!" + RESET),
+            ("m", "Mining mode", mode_hint(data, me)),
+            ("e", "Electricity", power_hint(data)),
             ("c", "Check everything", "finds and explains connection or pool problems"),
             ("l", "Logs", ""),
-            ("x", "Settings", "PIN, laptop mode, tune, update, remove"),
+            ("x", "Settings", "PIN, tune, update, remove"),
         ] + ([("u", "Update MONMINE", "version %s is ready" % upd["version"])] if upd.get("newer") else []) + [
             ("q", "Quit", "mining continues in the background"),
         ]
@@ -1178,6 +1382,10 @@ def menu():
             time.sleep(1.5)
         elif k == "w":
             change_wallet(cfg)
+        elif k == "m":
+            mode_screen(cfg)
+        elif k == "e":
+            power_screen(cfg)
         elif k == "u":
             update_screen(cfg)
         elif k == "c":
@@ -1288,6 +1496,10 @@ def main():
             return 0
         if cmd == "wallet":
             return change_wallet(cfg)
+        if cmd == "mode":
+            return mode_cli(cfg, args[1:])
+        if cmd in ("power", "electricity"):
+            return power_screen(cfg) or 0
         if cmd == "group" and len(args) > 1 and args[1] in ("start", "stop"):
             return group_control(cfg, args[1] == "start")
         print("unknown command; see: monmine help")

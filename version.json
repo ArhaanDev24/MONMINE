@@ -1,9 +1,10 @@
 {
-  "version": "3.2.5",
+  "version": "3.3",
   "date": "2026-12-06",
   "xmrig": "v6.27.0",
   "notes": [
-    "Fixes updates failing on Macs with CERTIFICATE_VERIFY_FAILED (Python without certificates)",
-    "New: monmine remove deletes MONMINE completely from a PC"
+    "Mining modes: Full speed, Balanced, Eco / quiet and Night, for all PCs or one",
+    "Electricity: power per PC (measured on Macs and Linux), kWh and cost per day, and whether mining pays off",
+    "Fixed black lines through the miners and the potato in the terminal"
   ]
 }

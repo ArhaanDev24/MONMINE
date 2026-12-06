@@ -32,7 +32,7 @@ CHECKIN_EVERY = 15
 NODE_TIMEOUT = 60        # a node is "offline" after this many seconds without a check-in
 REDISCOVER_AFTER = 120   # members look for a moved hub after this long without contact
 GROUP_KEYS = ("WALLET", "POOL_URL", "POOL_TLS", "BACKUP_POOL_URL", "BACKUP_POOL_TLS",
-              "DONATE_LEVEL", "CPU_PRIORITY", "UPDATE_TO")
+              "DONATE_LEVEL", "CPU_PRIORITY", "UPDATE_TO", "MODE", "POWER_PRICE", "CURRENCY")
 UPDATE_CHECK_EVERY = 6 * 3600   # ask GitHub for a new MONMINE version this often
 UPDATE_RETRY = 1800             # a failed self-update is retried after 30 min
 # PIN guessing limits
@@ -62,6 +62,7 @@ class Hub:
         self.started = time.time()
         self.balance = None
         self.network = None
+        self.price = None  # 1 XMR in the group's currency
         self.ext_at = 0
         self.fails = {}       # ip -> [timestamps]
         self.all_fails = []   # timestamps
@@ -137,7 +138,11 @@ class Hub:
                 "laptop": bool(body.get("laptop")), "battery": bool(body.get("battery")),
                 "stats": stats, "last_seen": time.time(), "version": str(body.get("version", ""))[:20],
                 "latest": str(body.get("latest", "") or "")[:20],
+                "mode_now": str(body.get("mode_now", "") or "")[:10],
+                "power_w": max(0.0, min(5000.0, float(body.get("power_w") or 0))),
+                "power_src": "measured" if body.get("power_src") == "measured" else "estimated",
             })
+            pc_mode = n.get("mode", "")
         if new:
             self.event("join", "%s joined the dig!" % n["name"])
         if stats and (stats.get("shares_good") or 0) > 0 and not self.first_share:
@@ -145,7 +150,7 @@ class Hub:
             self.event("share", "First share found by %s! The potato cracks." % n["name"])
         self.save()
         return {"mining": self.mining, "group": self.group_settings(), "group_name": self.cfg["GROUP_NAME"],
-                "name": name}
+                "name": name, "mode": pc_mode}
 
     def old_key(self, node_id):
         """A PC we know still uses the group's previous key (the hub was set up
@@ -209,12 +214,22 @@ class Hub:
                 "pool": st.get("pool", ""), "last_seen": int(now - n.get("last_seen", 0)),
                 "first_seen": n.get("first_seen", 0),
                 "xmr_day": mm.xmr_per_day(hr[2] or hr[1] or hr[0], self.network),
+                "mode": n.get("mode") or self.cfg.get("MODE") or "", "pc_mode": n.get("mode", ""),
+                "mode_now": n.get("mode_now", ""),
             })
+            nd = nodes[-1]
+            watts = n.get("power_w", 0.0) if nd["mining"] else 0.0
+            nd.update(self.money(watts, nd["xmr_day"]), power_src=n.get("power_src", "estimated"))
         # stable order: the PC that joined first stands closest to the potato
         nodes.sort(key=lambda n: n["first_seen"])
         for i, n in enumerate(nodes):  # distinct helmet/shirt colours in join order
             n["outfit"] = i % len(pixel.OUTFITS)
+        group_xmr = mm.xmr_per_day(total[2] or total[1] or total[0], self.network)
+        power = self.money(sum(n["power_w"] for n in nodes), group_xmr)
         return {
+            "power": dict(power, currency=self.cfg.get("CURRENCY") or "USD",
+                          price_set=bool(self.power_price()), xmr_price=self.price),
+            "mode": self.cfg.get("MODE") or "",
             "group": self.cfg["GROUP_NAME"], "mining": self.mining, "nodes": nodes, "total": total,
             "online": sum(1 for n in nodes if n["online"]),
             "wallet": self.masked_wallet(), "pool": self.cfg["POOL_URL"], "wallet_set": bool(self.cfg["WALLET"]),
@@ -224,10 +239,29 @@ class Hub:
             "events": list(self.events)[-10:], "join_locked": self.join_locked(), "now": now,
         }
 
+    def power_price(self):
+        try:
+            return max(0.0, float(self.cfg.get("POWER_PRICE") or 0))
+        except ValueError:
+            return 0.0
+
+    def money(self, watts, xmr_day):
+        """Power, energy and money per day for some watts and XMR/day."""
+        kwh = watts * 24 / 1000.0
+        price = self.power_price()
+        cost = kwh * price if price else None
+        earn = xmr_day * self.price if (xmr_day is not None and self.price) else None
+        profit = earn - cost if (earn is not None and cost is not None) else None
+        return {"power_w": round(watts, 1), "kwh_day": round(kwh, 3), "cost_day": cost,
+                "earn_day": earn, "profit_day": profit}
+
     def _fetch_external(self, wallet, pool):
         net = mm.network_stats()
         if net:
             self.network = net
+        price = mm.xmr_price(self.cfg.get("CURRENCY") or "USD")
+        if price:
+            self.price = price
         b = mm.pool_balance(wallet, pool) if wallet else None
         if b is not None:
             if self.balance and b["paid_xmr"] > self.balance["paid_xmr"] + 1e-9:
@@ -277,6 +311,37 @@ class Hub:
         if "mining" in body:
             self.mining = bool(body["mining"])
             self.event("control", "Group mining switched %s" % ("ON" if self.mining else "OFF"))
+        if "mode" in body:
+            mode = str(body.get("mode") or "")
+            if mode not in mm.MODES and mode != "":
+                return {"error": "unknown mode"}
+            node = body.get("node")
+            if node:
+                with self.lock:
+                    if str(node) not in self.nodes:
+                        return {"error": "unknown PC"}
+                    self.nodes[str(node)]["mode"] = mode
+                    name = self.nodes[str(node)].get("name", "a PC")
+                self.event("mode", "%s now mines in %s mode" % (name, mm.MODES[mode][0] if mode else "the group's"))
+            else:
+                mm.save_values(mm.CONF, {"MODE": mode})
+                self.reload()
+                with self.lock:
+                    for n in self.nodes.values():
+                        n.pop("mode", None)
+                self.event("mode", "All PCs now mine in %s mode" % (mm.MODES[mode][0] if mode else "automatic"))
+        if "power_price" in body:
+            try:
+                price = float(str(body.get("power_price") or "0").replace(",", "."))
+            except ValueError:
+                return {"error": "the price must be a number, like 8 or 0.25"}
+            cur = str(body.get("currency") or self.cfg.get("CURRENCY") or "USD").strip().upper()[:5]
+            if not cur.isalpha():
+                return {"error": "the currency must be a code like USD, EUR or INR"}
+            mm.save_values(mm.CONF, {"POWER_PRICE": ("%g" % price) if price > 0 else "", "CURRENCY": cur})
+            self.reload()
+            self.price = None
+            self.ext_at = 0  # fetch the XMR price in the new currency now
         if body.get("forget"):
             with self.lock:
                 self.nodes.pop(str(body["forget"]), None)
@@ -435,6 +500,9 @@ class Agent:
         self.latest = ""          # newest MONMINE version on GitHub (as far as we know)
         self.update_checked = 0
         self.update_tried = 0
+        self.mode, self.mode_now = "", "full"
+        self.meter = mm.PowerMeter()
+        self.power_w, self.power_src = 0.0, "estimated"
 
     def node_id(self):
         nid = mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID")
@@ -464,8 +532,26 @@ class Agent:
     def running(self):
         return self.proc is not None and self.proc.poll() is None
 
+    def measure_power(self, cfg, stats):
+        """Wall power while mining: measured CPU power where the OS allows it, else estimated."""
+        if not self.running() or not stats:
+            self.power_w, self.power_src = 0.0, "estimated"
+            return
+        laptop = cfg.get("LAPTOP") == "1"
+        cpu = mm.cpu_name()
+        measured = self.meter.read()
+        if measured:
+            self.power_w, self.power_src = mm.wall_watts(measured, cpu, laptop), "measured"
+        else:
+            threads = stats.get("threads") or 0
+            if not threads:  # XMRig still starting: the threads this mode will use
+                n = int(cfg["THREADS"]) if cfg["THREADS"] not in ("", "auto") else (os.cpu_count() or 2)
+                threads = max(1, (n * mm.MODES[self.mode_now][2] + 99) // 100)
+            self.power_w = mm.estimate_watts(cpu, threads, laptop)
+            self.power_src = "estimated"
+
     def start_xmrig(self, cfg, group):
-        conf = mm.xmrig_config(cfg, group)
+        conf = mm.xmrig_config(cfg, group, self.mode_now)
         h = json.dumps(conf, sort_keys=True)
         if self.running() and h == self.config_hash:
             return
@@ -617,11 +703,13 @@ class Agent:
             self.stop_xmrig()
             self.status = "resting: on battery (plug in to mine)"
         stats = self.local_stats(cfg)
+        self.measure_power(cfg, stats)
         report = {
             "id": self.node_id(), "name": cfg["WORKER_NAME"], "os": mm.os_label(),
             "cpu": mm.cpu_name(), "ram_mb": mm.ram_mb(), "mining": self.running(),
             "status": self.status, "stats": stats, "version": mm.VERSION,
             "laptop": laptop, "battery": self.battery, "latest": self.latest,
+            "mode_now": self.mode_now, "power_w": round(self.power_w, 1), "power_src": self.power_src,
         }
         self.check_for_update()
         state = mm.read_json(mm.STATE_FILE, {}) or {}
@@ -636,7 +724,8 @@ class Agent:
                 log("another PC is already called %s; this PC is now %s" % (cfg["WORKER_NAME"], reply["name"]))
                 mm.save_values(mm.LOCAL_CONF, {"WORKER_NAME": reply["name"]})
                 cfg["WORKER_NAME"] = reply["name"]
-            state = {"mining": reply["mining"], "group": reply["group"], "at": time.time()}
+            state = {"mining": reply["mining"], "group": reply["group"], "at": time.time(),
+                     "pc_mode": reply.get("mode", "")}
             mm.write_json(mm.STATE_FILE, state)
             hub_ok = True
             self.key_rejected = False
@@ -684,10 +773,11 @@ class Agent:
                 time.sleep(min(60, 5 * self.fails))  # crash loop backoff
         elif self.running() and time.time() - self.started_at > 300:
             self.fails = 0
-        self.start_xmrig(cfg, group)
+        self.mode, self.mode_now = mm.resolve_mode(cfg, group, state.get("pc_mode", ""))
+        self.start_xmrig(cfg, group)  # restarts XMRig only if the mode (or anything else) changed
         if self.running():
-            cool = " · cool laptop mode" if mm.laptop_cool(cfg) else ""
-            self.status = ("digging" + cool) if hub_ok else "digging (hub offline, using last settings)"
+            how = " · %s" % mm.mode_label(self.mode, self.mode_now)
+            self.status = ("digging" + how) if hub_ok else "digging (hub offline, using last settings)"
             if self.key_rejected:
                 self.status = "digging, but the hub doesn't recognise this PC: run 'monmine' to join again"
             if stats is not None and not stats.get("pool") and time.time() - self.started_at > 90:
@@ -704,7 +794,9 @@ class Agent:
             try:  # heartbeat for 'monmine doctor' and the menu
                 mm.write_json(os.path.join(mm.RUN_DIR, "agent.json"),
                               {"status": self.status, "mining": self.running(), "at": time.time(),
-                               "hub_ok_at": self.hub_ok_at, "pid": os.getpid()}, mode=0o644)
+                               "hub_ok_at": self.hub_ok_at, "pid": os.getpid(),
+                               "power_w": round(self.power_w, 1), "power_src": self.power_src,
+                               "mode": self.mode, "mode_now": self.mode_now}, mode=0o644)
             except OSError:
                 pass
             for _ in range(CHECKIN_EVERY):
@@ -785,6 +877,10 @@ PAGE = r"""<!DOCTYPE html>
  #wcard details{margin-top:12px;color:var(--mut)} #wcard summary{cursor:pointer;color:var(--fg)} #wcard li{margin:4px 0}
  #ubanner{background:#1d2a1f;border:1px solid var(--ok);border-radius:12px;padding:12px 16px;margin:16px 0;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
  #ubanner[hidden]{display:none} #ubanner span{flex:1;min-width:200px}
+ select{background:#0e1014;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit}
+ .pw b{color:#5fd7d7} #pl{margin:-6px 0 14px} .good{color:var(--ok)} .loss{color:var(--bad)}
+ #ecard{background:var(--card);border-radius:12px;padding:12px 16px;margin:0 0 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+ #ecard input{width:110px;font:15px/1.4 -apple-system,system-ui,sans-serif;letter-spacing:0;margin:0;padding:8px;text-align:left} #ecard #ecur{width:80px}
  #toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--acc);color:#fff;padding:10px 18px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .4s}
 </style></head><body>
 <div id="toast"></div>
@@ -793,7 +889,8 @@ PAGE = r"""<!DOCTYPE html>
 <main id="app" hidden>
 <header><div><h1><span>MONMINE</span> <span id="gname" style="color:var(--fg)"></span></h1>
 <div class="mut" id="sub">loading…</div></div>
-<div style="margin-left:auto"><button id="toggle" onclick="toggle()">…</button></div></header>
+<div style="margin-left:auto;display:flex;gap:8px;align-items:center"><label class="mut"><small>Mode for all PCs</small>
+<select id="gmode" onchange="setMode(null,this.value)"></select></label><button id="toggle" onclick="toggle()">…</button></div></header>
 <div id="ubanner" hidden><span id="utext"></span> <button id="ubtn" onclick="updateAll()">Update all PCs</button></div>
 <div id="wcard" hidden>
  <h2>Connect your Monero wallet</h2>
@@ -813,9 +910,16 @@ PAGE = r"""<!DOCTYPE html>
  <div class="kpi"><span class="mut">PCs digging</span><b id="up">–</b></div>
  <div class="kpi"><span class="mut">Estimated / day</span><b id="est">–</b></div>
  <div class="kpi"><span class="mut">Pending balance</span><b id="bal">–</b></div>
+ <div class="kpi pw"><span class="mut">Power while mining</span><b id="pw">–</b></div>
+ <div class="kpi pw"><span class="mut">Energy / day</span><b id="kwh">–</b></div>
+ <div class="kpi pw"><span class="mut">Electricity / day</span><b id="cost">–</b></div>
+ <div class="kpi pw"><span class="mut">Earns / day</span><b id="earn">–</b></div>
 </div>
+<div id="pl"></div>
+<div id="ecard"><span>Electricity price per kWh</span><input id="eprice" inputmode="decimal" placeholder="e.g. 8">
+<input id="ecur" maxlength="5" placeholder="USD"><button class="sec" onclick="setPrice()">Save</button><small class="mut" id="emsg"></small></div>
 <table><thead><tr><th>PC</th><th class="r">Now</th><th class="r">15 min</th>
-<th class="r">Shares</th><th class="r">Uptime</th><th>CPU</th></tr></thead><tbody id="rows"></tbody></table>
+<th class="r">Shares</th><th class="r">Power</th><th>Mode</th><th class="r">Uptime</th><th>CPU</th></tr></thead><tbody id="rows"></tbody></table>
 <p class="mut"><small>Refreshes every 5 s. Pool balance updates every few minutes. <a href="#" style="color:var(--mut)" onclick="localStorage.removeItem('mmkey');location.reload()">sign out</a></small></p>
 </main><script>
 const $=id=>document.getElementById(id);
@@ -836,6 +940,16 @@ const vt=v=>String(v||'0').split('.').map(x=>parseInt(x)||0);
 const newer=(a,b)=>{const x=vt(a),y=vt(b);for(let i=0;i<Math.max(x.length,y.length);i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0)}return false};
 async function updateAll(){if(!confirm('Update MONMINE on every PC in the group? Mining pauses for about a minute.'))return;
  $('ubtn').disabled=true;const j=await api('api/control',{update:true});toast(j.message||j.error||'Updating…');tick()}
+const MODES=[['full','Full speed'],['balanced','Balanced'],['eco','Eco / quiet'],['night','Night']];
+const money=(x,c)=>{if(x==null)return 'n/a';const s={USD:'$',EUR:'€',GBP:'£',INR:'₹',JPY:'¥',CNY:'¥',KRW:'₩',AUD:'A$',CAD:'C$',BRL:'R$',RUB:'₽',TRY:'₺',NGN:'₦'}[c];
+ const n=Math.abs(x)>=0.1||x===0?Math.abs(x).toFixed(2):Math.abs(x).toFixed(3);return (x<0?'-':'')+(s?s+n:n+' '+c)};
+const watts=w=>(w>=10?Math.round(w):(w||0).toFixed(1))+' W';
+function modeSel(id,cur,auto){return `<select onchange="setMode(${id?`'${esc(id)}'`:'null'},this.value)">`+
+ `<option value=""${cur?'':' selected'}>${auto}</option>`+MODES.map(([k,l])=>`<option value="${k}"${cur===k?' selected':''}>${l}</option>`).join('')+'</select>'}
+async function setMode(node,mode){const j=await api('api/control',node?{mode:mode,node:node}:{mode:mode});
+ toast(j.error?'✗ '+j.error:'✓ Saved: the PCs switch within ~15 seconds');tick()}
+async function setPrice(){const j=await api('api/control',{power_price:$('eprice').value.trim()||'0',currency:$('ecur').value.trim()||'USD'});
+ $('emsg').textContent=j.error?'✗ '+j.error:'✓ saved';$('emsg').style.color=j.error?'var(--bad)':'var(--ok)';tick()}
 async function toggle(){if(data.mining&&!confirm('Stop mining on ALL PCs in the group?'))return;await api('api/control',{mining:!data.mining});tick()}
 function toast(t){$('toast').textContent=t;$('toast').style.opacity=1;clearTimeout(window.tt);window.tt=setTimeout(()=>$('toast').style.opacity=0,4500)}
 // ── pixel scene (same sprites as the terminal) ──
@@ -875,10 +989,23 @@ async function tick(){
   $('toggle').textContent=d.mining?'■ Stop all mining':'▶ Start all mining';$('toggle').className=d.mining?'sec':'';
   $('hr').textContent=hr(d.total[1]||d.total[0]);$('up').textContent=d.nodes.filter(n=>n.mining).length+' / '+d.nodes.length;
   $('est').textContent=xmr(d.xmr_day);$('bal').textContent=d.balance?xmr(d.balance.pending_xmr):'n/a';
-  $('rows').innerHTML=d.nodes.map(n=>{const cls=!n.online?'off':n.mining?'on':'pause';
+  const p=d.power||{},cur=p.currency||'USD';
+  $('pw').textContent=watts(p.power_w);$('kwh').textContent=(p.kwh_day||0).toFixed(2)+' kWh';
+  $('cost').textContent=p.price_set?money(p.cost_day,cur):'set price ↓';$('earn').textContent=money(p.earn_day,cur);
+  $('pl').innerHTML=p.profit_day==null?'':p.profit_day>=0?`<span class="good">▲ ${money(p.profit_day,cur)} profit a day after electricity</span>`:
+   `<span class="loss">▼ electricity costs ${money(-p.profit_day,cur)} a day more than mining earns</span>`;
+  if(document.activeElement!==$('eprice')&&document.activeElement!==$('ecur')){
+   if(!$('eprice').value&&p.price_set&&p.cost_day!=null&&p.kwh_day)$('eprice').value=+(p.cost_day/p.kwh_day).toFixed(4);
+   if(!$('ecur').value)$('ecur').value=cur}
+  if(document.activeElement!==$('gmode'))$('gmode').innerHTML=modeSel(null,d.mode||'','Automatic').replace(/^<select[^>]*>|<\/select>$/g,'');
+  const busy=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#rows');
+  if(!busy)$('rows').innerHTML=d.nodes.map(n=>{const cls=!n.online?'off':n.mining?'on':'pause';
    return `<tr><td><span class="dot ${cls}"></span>${esc(n.name)} <small>${esc(n.os)}${n.laptop?' · laptop':''} · v${esc(n.version||'?')}</small><br><small>${n.battery?'🔋 ':''}${esc(n.status)}</small></td>
    <td class="r">${hr(n.hashrate[0])}</td><td class="r">${hr(n.hashrate[2])}</td>
-   <td class="r">${n.shares_good} / ${n.shares_total}</td><td class="r">${n.online?up(n.uptime):'–'}</td>
+   <td class="r">${n.shares_good} / ${n.shares_total}</td>
+   <td class="r">${n.power_w?(n.power_src==='measured'?'':'~')+watts(n.power_w)+'<br><small>'+(n.kwh_day||0).toFixed(2)+' kWh/day</small>':'–'}</td>
+   <td>${modeSel(n.id,n.pc_mode||'','Group ('+(MODES.find(m=>m[0]===d.mode)||['','Automatic'])[1]+')')}${n.mode_now&&n.mode==='night'?'<br><small>'+(n.mode_now==='full'?'full speed now':'eco now')+'</small>':''}</td>
+   <td class="r">${n.online?up(n.uptime):'–'}</td>
    <td><small>${esc(n.cpu)}${n.threads?' · '+n.threads+' thr':''}</small></td></tr>`}).join('');
  }catch(e){if(e===401){localStorage.removeItem('mmkey');key=null;$('app').hidden=true;$('login').hidden=false}else $('sub').textContent='hub unreachable: '+e}
 }

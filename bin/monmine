@@ -525,6 +525,8 @@ ${O}${B}MONMINE${N} — Monero mining for every PC you own, pooled into one wall
   ${B}monmine group stop${N}      stop mining on every PC in the group
   ${B}monmine code${N}            show the PIN to add more PCs
   ${B}monmine doctor${N}          check everything and explain how to fix problems
+  ${B}monmine mode${N} [m]        mining mode: full, balanced, eco or night
+  ${B}monmine power${N}           electricity use and cost; set your price per kWh
   ${B}monmine demo${N}            preview the dashboard with pretend PCs
 
   ${B}monmine tune${N} [sec]      benchmark thread counts for the best hashrate
@@ -541,7 +543,7 @@ main() {
   case "$cmd" in
     "") tui ;;
     firewall) load_conf; if [ "$ROLE" = hub ]; then hub_firewall; info "Done. Check with: monmine doctor"; else info "Only the hub PC needs firewall changes."; fi ;;
-    setup|dashboard|status|code|wallet|demo|doctor) tui "$cmd" "$@" ;;
+    setup|dashboard|status|code|wallet|demo|doctor|mode|power|electricity) tui "$cmd" "$@" ;;
     group) tui group "$@" ;;
     install) cmd_install ;;
     build) cmd_build ;;

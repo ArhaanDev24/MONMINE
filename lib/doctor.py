@@ -63,7 +63,7 @@ def check_pc(r, cfg):
         if mm.on_battery():
             r.warn("laptop on battery: mining rests until you plug in the charger")
         else:
-            r.ok("laptop plugged in (%s mode)" % ("cool" if mm.laptop_cool(cfg) else "full speed"))
+            r.ok("laptop plugged in (%s mode)" % mm.MODES[mm.resolve_mode(cfg)[1]][0])
 
 
 def check_network(r, cfg):
@@ -276,6 +276,10 @@ def check_mining(r, cfg):
               "run: monmine start   (it also starts by itself when the PC boots)")
         return
     r.ok("background service running · %s" % agent.get("status", ""))
+    if agent.get("power_w"):
+        r.info("power while mining: about %.0f W (%s), %.2f kWh a day · mode: %s" % (
+            agent["power_w"], "measured" if agent.get("power_src") == "measured" else "estimated from the CPU",
+            agent["power_w"] * 24 / 1000, mm.mode_label(agent.get("mode") or "full", agent.get("mode_now"))))
     if not agent.get("mining"):
         return
     try:
