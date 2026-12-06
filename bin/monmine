@@ -300,10 +300,10 @@ tune_system() {
     fi
     if [ "$ROLE" = hub ] && command -v ufw >/dev/null && as_root ufw status 2>/dev/null | grep -q "Status: active"; then
       step "Firewall: allowing MONMINE hub ports"
-      as_root ufw allow "$HUB_PORT/tcp" >/dev/null; as_root ufw allow 18089/udp >/dev/null
+      as_root ufw allow 8080:8089/tcp >/dev/null; as_root ufw allow 18089/udp >/dev/null
     fi
     if [ "$ROLE" = hub ] && command -v firewall-cmd >/dev/null && as_root firewall-cmd --state >/dev/null 2>&1; then
-      as_root firewall-cmd -q --permanent --add-port="$HUB_PORT/tcp" --add-port=18089/udp && as_root firewall-cmd -q --reload
+      as_root firewall-cmd -q --permanent --add-port=8080-8089/tcp --add-port=18089/udp && as_root firewall-cmd -q --reload
     fi
   fi
 }

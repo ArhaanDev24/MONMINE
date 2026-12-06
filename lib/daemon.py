@@ -47,6 +47,8 @@ def log(msg):
 # ═════════════════════════════════════════════════════════════════════════════
 class Hub:
     def __init__(self, cfg):
+        self.port = int(cfg["HUB_PORT"] or 8080)
+        self._addrs, self._addrs_at = "", 0
         self.cfg = cfg
         self.lock = threading.Lock()
         state = mm.read_json(mm.HUB_FILE, {}) or {}
@@ -104,7 +106,7 @@ class Hub:
             return 403, {"error": "wrong PIN (%d tr%s left)" % (left, "y" if left == 1 else "ies")}
         self.fails.pop(ip, None)
         return 200, {"secret": cfg["GROUP_SECRET"], "group": cfg["GROUP_NAME"],
-                     "wallet": self.masked_wallet(), "pool": cfg["POOL_URL"]}
+                     "wallet": self.masked_wallet(), "pool": cfg["POOL_URL"], "names": self.names()}
 
     def join_locked(self):
         now = time.time()
@@ -122,10 +124,11 @@ class Hub:
             raise ValueError("missing id")
         stats = body.get("stats") if isinstance(body.get("stats"), dict) else None
         with self.lock:
+            name = self.unique_name(node_id, str(body.get("name", "") or "PC")[:40])
             new = node_id not in self.nodes
             n = self.nodes.setdefault(node_id, {"first_seen": time.time()})
             n.update({
-                "name": str(body.get("name", "?"))[:40], "ip": ip, "os": str(body.get("os", ""))[:20],
+                "name": name, "ip": ip, "os": str(body.get("os", ""))[:20],
                 "cpu": str(body.get("cpu", ""))[:80], "ram_mb": int(body.get("ram_mb", 0) or 0),
                 "mining": bool(body.get("mining")), "status": str(body.get("status", ""))[:120],
                 "laptop": bool(body.get("laptop")), "battery": bool(body.get("battery")),
@@ -137,7 +140,28 @@ class Hub:
             self.first_share = True
             self.event("share", "First share found by %s! The potato cracks." % n["name"])
         self.save()
-        return {"mining": self.mining, "group": self.group_settings(), "group_name": self.cfg["GROUP_NAME"]}
+        return {"mining": self.mining, "group": self.group_settings(), "group_name": self.cfg["GROUP_NAME"],
+                "name": name}
+
+    def unique_name(self, node_id, name):
+        """Every PC needs its own name, or the pool merges them into one worker
+        (two Mac minis both called "Mac-mini"). Call with self.lock held."""
+        now = time.time()
+        for other_id, o in list(self.nodes.items()):
+            if other_id != node_id and o.get("name", "").lower() == name.lower() \
+                    and now - o.get("last_seen", 0) > NODE_TIMEOUT * 10:
+                del self.nodes[other_id]  # same PC set up again (new id); drop the old entry
+        taken = {o.get("name", "").lower() for i, o in self.nodes.items() if i != node_id}
+        base, k = name, 2
+        while name.lower() in taken:
+            suffix = "-%d" % k
+            name = base[:24 - len(suffix)] + suffix
+            k += 1
+        return name
+
+    def names(self):
+        with self.lock:
+            return [{"id": i, "name": n.get("name", "")} for i, n in self.nodes.items()]
 
     def stats(self):
         now = time.time()
@@ -248,7 +272,7 @@ class Hub:
                 if path in ("/", "/index.html"):
                     return self.reply(200, body=PAGE.encode(), ctype="text/html; charset=utf-8")
                 if path == "/api/ping":
-                    return self.reply(200, {"monmine": "hub", "group": hub.cfg["GROUP_NAME"]})
+                    return self.reply(200, hub.beacon())
                 if path == "/api/sprites":
                     return self.reply(200, pixel.web_sprites())
                 if not self.authorized():
@@ -282,13 +306,38 @@ class Hub:
 
         class Server(ThreadingMixIn, HTTPServer):
             daemon_threads = True
-            allow_reuse_address = True
+            # On Windows SO_REUSEADDR lets two programs share a port; never do that there.
+            allow_reuse_address = not mm.IS_WINDOWS
 
-        port = int(self.cfg["HUB_PORT"])
-        srv = Server(("0.0.0.0", port), Handler)
+        want = int(self.cfg["HUB_PORT"] or 8080)
+        srv = None
+        # Another app already on 8080? Use the next free port; discovery tells the
+        # other PCs where to find us, so nobody has to type it.
+        for port in [want] + [p for p in range(8080, 8090) if p != want]:
+            try:
+                srv = Server(("0.0.0.0", port), Handler)
+                break
+            except OSError as e:
+                log("port %d is busy (%s)" % (port, e.strerror or e))
+        if srv is None:
+            log("hub page unavailable: ports 8080-8089 are all in use. This PC keeps mining.")
+            return
+        self.port = port
+        if port != want:
+            mm.save_values(mm.CONF, {"HUB_PORT": str(port)})
+            self.cfg["HUB_PORT"] = str(port)
+            log("port %d was taken, the hub uses port %d instead" % (want, port))
         log("hub listening on port %d (group %s)" % (port, self.cfg["GROUP_NAME"]))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         threading.Thread(target=self.discovery, daemon=True).start()
+
+    def beacon(self):
+        """What a PC looking for its hub gets told (no secrets)."""
+        now = time.time()
+        if now - self._addrs_at > 60:  # Wi-Fi/Ethernet changes: refresh once a minute
+            self._addrs_at, self._addrs = now, mm.hub_addresses()
+        return {"monmine": "hub", "group": self.cfg["GROUP_NAME"], "port": int(self.port),
+                "host": self.cfg["WORKER_NAME"], "addrs": self._addrs, "version": mm.VERSION}
 
     def discovery(self):
         """Answer 'MONMINE?' broadcasts so new PCs find this hub automatically."""
@@ -303,9 +352,7 @@ class Hub:
             try:
                 data, addr = s.recvfrom(64)
                 if data.strip() == b"MONMINE?":
-                    s.sendto(json.dumps({"monmine": "hub", "group": self.cfg["GROUP_NAME"],
-                                         "port": int(self.cfg["HUB_PORT"]),
-                                         "host": self.cfg["WORKER_NAME"]}).encode(), addr)
+                    s.sendto(json.dumps(self.beacon()).encode(), addr)
             except OSError:
                 time.sleep(1)
 
@@ -427,7 +474,7 @@ class Agent:
                 mm.hub_call(dict(cfg, HUB_PORT=str(h["port"])), "/api/hello", addrs=[h["addr"]], timeout=3)
             except Exception:
                 continue
-            addrs = h["addr"] + (" %s.local" % h["host"] if h["host"] else "")
+            addrs = " ".join(h["addrs"])
             mm.save_values(mm.CONF, {"HUB_ADDRS": addrs, "HUB_PORT": str(h["port"])})
             log("found the hub again at %s" % addrs)
             return
@@ -453,6 +500,11 @@ class Agent:
                 reply = self.hub.checkin("127.0.0.1", report)
             else:
                 reply = mm.hub_call(cfg, "/api/checkin", report)
+            if reply.get("name") and reply["name"] != cfg["WORKER_NAME"]:
+                # another PC already uses this name: take the one the hub picked
+                log("another PC is already called %s; this PC is now %s" % (cfg["WORKER_NAME"], reply["name"]))
+                mm.save_values(mm.LOCAL_CONF, {"WORKER_NAME": reply["name"]})
+                cfg["WORKER_NAME"] = reply["name"]
             state = {"mining": reply["mining"], "group": reply["group"], "at": time.time()}
             mm.write_json(mm.STATE_FILE, state)
             hub_ok = True

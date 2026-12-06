@@ -391,6 +391,16 @@ def worker_check(v):
     return ok, ("this PC will show up as “%s”" % v) if ok else "use letters, numbers, - _ . (max 24)"
 
 
+def parse_hub_address(v):
+    """Accept 192.168.1.20, 192.168.1.20:8081, My-Mac.local, http://192.168.1.20:8080/…
+    Returns (host, port or None) or None if it doesn't look like an address."""
+    v = (v or "").strip()
+    m = re.match(r"^(?:https?://)?([A-Za-z0-9][A-Za-z0-9.-]*)(?::(\d{2,5}))?(?:/\S*)?$", v)
+    if not m:
+        return None
+    return m.group(1), (int(m.group(2)) if m.group(2) else None)
+
+
 def write_local(worker, laptop):
     local = mm.read_conf_file(mm.LOCAL_CONF)
     values = {"WORKER_NAME": worker, "LAPTOP": "1" if laptop else ""}
@@ -442,17 +452,39 @@ def wizard_new(laptop):
 def wizard_join(laptop, hub=None):
     cfg = mm.load()
     if hub:
-        addr, port, gname = hub["addr"], hub["port"], hub["name"]
-        if hub.get("host"):
-            addr += " " + hub["host"] + ".local"
+        addrs, port, gname = list(hub.get("addrs") or [hub["addr"]]), hub["port"], hub["name"]
+        if hub.get("host") and not any(a.endswith(".local") for a in addrs) and not hub["host"].endswith(".local"):
+            addrs.append(hub["host"] + ".local")
+        addr = " ".join(addrs)
     else:
         section("2. Where is your hub PC?")
         note("On the hub PC, run monmine → “Add another PC”: it shows its address and the PIN.")
-        addr = ask("Hub address (e.g. 192.168.1.20)", cfg["HUB_ADDRS"].split()[0] if cfg["HUB_ADDRS"] else "",
-                   lambda v: (bool(re.match(r"^[A-Za-z0-9.:-]+$", v)), "ok"))
-        port = "8080"
-        if ":" in addr and addr.count(":") == 1:
-            addr, port = addr.split(":")
+        while True:
+            raw = ask("Hub address (e.g. 192.168.1.20)", cfg["HUB_ADDRS"].split()[0] if cfg["HUB_ADDRS"] else "",
+                      lambda v: (parse_hub_address(v) is not None, "ok" if parse_hub_address(v) else
+                                 "type an address like 192.168.1.20 or My-Mac.local"))
+            addr, port = parse_hub_address(raw)
+            if port is None:  # not given: ask the hub which port it uses (8080, or 8081… if busy)
+                port = 8080
+                for p in range(8080, 8090):
+                    try:
+                        mm.http_json("http://%s:%d/api/ping" % (addr, p), timeout=1.5)
+                        port = p
+                        break
+                    except Exception:
+                        continue
+            try:
+                info = mm.http_json("http://%s:%s/api/ping" % (addr, port), timeout=4)
+                ok_line("Found the hub of “%s”" % info.get("group", "?"))
+                extra = [a for a in str(info.get("addrs", "")).split() if a != addr]
+                addr = " ".join([addr] + extra)
+                break
+            except Exception as e:
+                bad_line("Can't reach %s:%s (%s)" % (addr, port, getattr(e, "reason", None) or e))
+                note("Check that the hub PC is on and on the same Wi-Fi/router. "
+                     "On the hub, 'monmine doctor' checks its firewall.")
+                if not confirm("Try another address?"):
+                    return False
         gname = None
     section("%s. Enter the group PIN" % ("2" if hub else "3"))
     note("The 4-digit PIN is shown on the hub PC under “Add another PC”.")
@@ -476,7 +508,21 @@ def wizard_join(laptop, hub=None):
                 return False
     ok_line("Welcome to “%s”! Mining for wallet %s on %s" % (reply["group"], reply["wallet"], reply["pool"]))
     section("Name this PC")
-    worker = ask("Name for this PC", cfg["WORKER_NAME"], worker_check)
+    me = mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID")
+    taken = {n["name"].lower() for n in reply.get("names", []) if n.get("id") != me}
+    worker = cfg["WORKER_NAME"]
+    if worker.lower() in taken:
+        k = 2
+        while ("%s-%d" % (worker, k)).lower() in taken:
+            k += 1
+        note("Another PC in the group is already called %s, so this one gets its own name." % worker)
+        worker = "%s-%d" % (worker, k)
+
+    def name_check(v):
+        if v.lower() in taken:
+            return False, "another PC in the group already uses that name"
+        return worker_check(v)
+    worker = ask("Name for this PC", worker, name_check)
     mm.save_values(mm.CONF, {"ROLE": "member", "GROUP_NAME": reply["group"], "GROUP_SECRET": reply["secret"],
                              "GROUP_PIN": "", "HUB_ADDRS": addr, "HUB_PORT": str(port), "WALLET": ""})
     write_local(worker, laptop)
@@ -493,8 +539,9 @@ def wizard():
             pass
     laptop = system_check()
     print("\n    %sLooking for a MONMINE group on your network…%s" % (DIM, RESET), end="", flush=True)
+    mine = set(mm.local_ipv4s()) | {"127.0.0.1"}
     hubs = [h for h in mm.discover_hubs() if not (mm.configured() and mm.load()["ROLE"] == "hub"
-                                                   and h["addr"] in (mm.lan_ip(), "127.0.0.1"))]
+                                                   and h["addr"] in mine)]
     print("\r" + " " * 60 + "\r", end="")
     section("How should this PC mine?")
     opts = []

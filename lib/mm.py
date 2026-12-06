@@ -276,9 +276,54 @@ def lan_ip():
         s.close()
 
 
+def _quiet_output(cmd):
+    """Run a command and return its output ('' if it fails), without a window on Windows."""
+    try:
+        flags = 0x08000000 if IS_WINDOWS else 0  # CREATE_NO_WINDOW
+        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5,
+                              creationflags=flags).stdout.decode(errors="ignore")
+    except Exception:
+        return ""
+
+
+def _usable_ip(ip):
+    p = ip.split(".")
+    return (len(p) == 4 and all(x.isdigit() and int(x) < 256 for x in p)
+            and p[0] not in ("0", "127") and not ip.startswith("169.254.") and int(p[0]) < 224)
+
+
+def local_ipv4s():
+    """Every IPv4 address of this PC (Wi-Fi, Ethernet, …), the default one first.
+    PCs often have several adapters (VPN, Hyper-V, VirtualBox), and the hub or the
+    broadcast may only be reachable through one of them."""
+    import re
+    found = [lan_ip()]
+    try:
+        found += [i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)]
+    except OSError:
+        pass
+    if IS_WINDOWS:
+        out = _quiet_output(["ipconfig"])
+        found += re.findall(r"IPv4[^:\r\n]*:\s*(\d+\.\d+\.\d+\.\d+)", out)
+    elif platform.system() == "Darwin":
+        found += re.findall(r"\binet (\d+\.\d+\.\d+\.\d+)", _quiet_output(["ifconfig"]))
+    else:
+        found += re.findall(r"\binet (\d+\.\d+\.\d+\.\d+)", _quiet_output(["ip", "-4", "-o", "addr"]))
+    out = []
+    for ip in found:
+        if _usable_ip(ip) and ip not in out:
+            out.append(ip)
+    return out
+
+
+def _private(ip):
+    p = [int(x) for x in ip.split(".")]
+    return p[0] == 10 or (p[0] == 172 and 16 <= p[1] < 32) or (p[0] == 192 and p[1] == 168)
+
+
 def hub_addresses():
-    ip = lan_ip()
-    names = [ip]
+    """How other PCs can reach this hub: every LAN address, then the .local name."""
+    names = local_ipv4s() or ["127.0.0.1"]
     host = socket.gethostname()
     if platform.system() == "Darwin":
         names.append(default_worker_name() + ".local")
@@ -287,18 +332,32 @@ def hub_addresses():
     return " ".join(names)
 
 
-def discover_hubs(timeout=2.5):
-    """Broadcast on the LAN; MONMINE hubs answer with their name and port."""
+def sort_addresses(addrs):
+    """Put the hub addresses on this PC's own subnet first (fewest timeouts)."""
+    mine = {ip.rsplit(".", 1)[0] for ip in local_ipv4s()}
+    return sorted(addrs, key=lambda a: (a.rsplit(".", 1)[0] not in mine, a.endswith(".local")))
+
+
+def _hub_info(addr, info, port):
+    addrs = [a for a in str(info.get("addrs", "")).split() if a]
+    if addr not in addrs:
+        addrs.insert(0, addr)
+    return {"addr": addr, "port": int(info.get("port", port)), "name": info.get("group", "?"),
+            "host": info.get("host", ""), "addrs": sort_addresses(addrs)}
+
+
+def discover_hubs(timeout=2.5, scan=True):
+    """Find MONMINE hubs on the local network: UDP broadcast on every adapter first,
+    then (if nothing answered, e.g. a router that drops broadcasts) a quick scan of
+    the local /24 networks for the hub's web port."""
+    import time
     found = {}
+    ips = local_ipv4s()
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        s.settimeout(0.4)
-        targets = ["255.255.255.255", "127.0.0.1"]
-        ip = lan_ip()
-        if ip.count(".") == 3 and not ip.startswith("127."):
-            targets.append(ip.rsplit(".", 1)[0] + ".255")
-        import time
+        s.settimeout(0.3)
+        targets = ["255.255.255.255", "127.0.0.1"] + [ip.rsplit(".", 1)[0] + ".255" for ip in ips]
         end = time.time() + timeout
         next_send = 0
         while time.time() < end:
@@ -310,7 +369,7 @@ def discover_hubs(timeout=2.5):
                         pass
                 next_send = time.time() + 1.0
             try:
-                data, (addr, _) = s.recvfrom(1024)
+                data, (addr, _) = s.recvfrom(2048)
             except socket.timeout:
                 continue
             except OSError:
@@ -319,14 +378,55 @@ def discover_hubs(timeout=2.5):
                 info = json.loads(data.decode())
             except ValueError:
                 continue
-            if info.get("monmine") == "hub":
-                if addr.startswith("127.") and ip and not ip.startswith("127."):
-                    addr = ip
-                found[(addr, int(info.get("port", 8080)))] = info
+            if isinstance(info, dict) and info.get("monmine") == "hub":
+                if addr.startswith("127.") and ips:
+                    addr = ips[0]
+                h = _hub_info(addr, info, 8080)
+                key = (info.get("secret_id") or info.get("host") or addr, info.get("group"))
+                found.setdefault(key, h)
     finally:
         s.close()
-    return [{"addr": a, "port": p, "name": i.get("group", "?"), "host": i.get("host", "")}
-            for (a, p), i in found.items()]
+    if not found and scan:
+        for h in scan_subnet():
+            found.setdefault((h["host"] or h["addr"], h["name"]), h)
+    return list(found.values())
+
+
+def scan_subnet(ports=(8080, 8081, 8082), timeout=0.4):
+    """Look for a hub by trying its web port on every address of the local /24s."""
+    from concurrent.futures import ThreadPoolExecutor
+    nets = []
+    for ip in local_ipv4s():
+        if _private(ip) and ip.rsplit(".", 1)[0] not in nets:
+            nets.append(ip.rsplit(".", 1)[0])
+    targets = [("%s.%d" % (n, i), p) for n in nets[:4] for i in range(1, 255) for p in ports]
+
+    def probe(t):
+        addr, port = t
+        try:
+            with socket.create_connection((addr, port), timeout=timeout):
+                pass
+        except OSError:
+            return None
+        try:
+            info = http_json("http://%s:%d/api/ping" % (addr, port), timeout=2)
+        except Exception:
+            return None
+        if isinstance(info, dict) and info.get("monmine") == "hub":
+            return _hub_info(addr, info, port)
+        return None
+
+    if not targets:
+        return []
+    with ThreadPoolExecutor(max_workers=128) as ex:
+        hits = [h for h in ex.map(probe, targets) if h]
+    seen, out = set(), []
+    for h in hits:
+        k = (h["host"] or h["addr"], h["name"])
+        if k not in seen:
+            seen.add(k)
+            out.append(h)
+    return out
 
 
 def http_json(url, payload=None, token=None, timeout=5):
@@ -341,15 +441,22 @@ def http_json(url, payload=None, token=None, timeout=5):
         return json.loads(r.read().decode())
 
 
+_last_good = {}
+
+
 def hub_call(cfg, path, payload=None, timeout=5, addrs=None):
     """Call the group hub with the group secret, trying each known address."""
     err = None
     if addrs is None:
         addrs = ["127.0.0.1"] if cfg["ROLE"] == "hub" else cfg["HUB_ADDRS"].split()
+        if _last_good.get("addr") in addrs:  # the address that worked last time goes first
+            addrs = [_last_good["addr"]] + [a for a in addrs if a != _last_good["addr"]]
     for a in addrs:
         try:
-            return http_json("http://%s:%s%s" % (a, cfg["HUB_PORT"], path), payload,
-                             token=cfg["GROUP_SECRET"], timeout=timeout)
+            out = http_json("http://%s:%s%s" % (a, cfg["HUB_PORT"], path), payload,
+                            token=cfg["GROUP_SECRET"], timeout=timeout)
+            _last_good["addr"] = a
+            return out
         except urllib.error.HTTPError as e:
             if e.code == 401:
                 raise PermissionError("this PC's group key was not accepted")

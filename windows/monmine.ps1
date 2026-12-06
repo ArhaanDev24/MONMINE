@@ -196,6 +196,29 @@ function Set-PrivateNetwork {
   }
 }
 
+function Set-Firewall($c) {
+  # A "Cancel" on an old Windows firewall prompt leaves a Block rule for Python,
+  # which beats any Allow rule: PCs would never hear the hub. Remove those.
+  $py = Find-Python
+  if ($py) {
+    $progs = @($py, (Join-Path (Split-Path $py) "pythonw.exe"))
+    try {
+      Get-NetFirewallApplicationFilter -ErrorAction Stop | Where-Object { $progs -contains $_.Program } |
+        Get-NetFirewallRule | Where-Object { $_.Action -eq "Block" -and $_.Direction -eq "Inbound" } |
+        Remove-NetFirewallRule -ErrorAction SilentlyContinue
+    } catch {}
+  }
+  Get-NetFirewallRule -DisplayName "MONMINE hub*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+  if ($c.ROLE -ne "hub") { return }
+  Step "Firewall: allowing PCs on your network to reach this hub"
+  # LocalSubnet only (never the internet), on every network type, so it also works
+  # if the network stays "Public". 8080-8089: the hub moves up if 8080 is busy.
+  New-NetFirewallRule -DisplayName "MONMINE hub (TCP)" -Direction Inbound -Protocol TCP -LocalPort "8080-8089" `
+    -RemoteAddress LocalSubnet -Action Allow -Profile Any | Out-Null
+  New-NetFirewallRule -DisplayName "MONMINE hub discovery (UDP)" -Direction Inbound -Protocol UDP -LocalPort 18089 `
+    -RemoteAddress LocalSubnet -Action Allow -Profile Any | Out-Null
+}
+
 function Cmd-Install {
   $c = Read-Conf
   New-Item -ItemType Directory -Force $LogDir | Out-Null
@@ -211,14 +234,7 @@ function Cmd-Install {
     powercfg /setactive SCHEME_CURRENT | Out-Null
   }
   Set-PrivateNetwork
-  if ($c.ROLE -eq "hub") {
-    Step "Firewall: allowing other PCs to reach this hub"
-    Get-NetFirewallRule -DisplayName "MONMINE hub*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-    New-NetFirewallRule -DisplayName "MONMINE hub (TCP)" -Direction Inbound -Protocol TCP -LocalPort ([int]$c.HUB_PORT) `
-      -Action Allow -Profile Private, Domain | Out-Null
-    New-NetFirewallRule -DisplayName "MONMINE hub discovery (UDP)" -Direction Inbound -Protocol UDP -LocalPort 18089 `
-      -Action Allow -Profile Private, Domain | Out-Null
-  }
+  Set-Firewall $c
   Register-Daemon
   Cmd-Start
   Add-ToPath
