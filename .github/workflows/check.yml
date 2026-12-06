@@ -1,0 +1,39 @@
+name: check
+on: [push, pull_request]
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: PowerShell scripts parse (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $bad = 0
+          Get-ChildItem -Recurse -Filter *.ps1 | ForEach-Object {
+            $errs = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errs) | Out-Null
+            foreach ($e in $errs) { Write-Host "$($_.Name):$($e.Extent.StartLineNumber): $($e.Message)"; $bad++ }
+          }
+          if ($bad) { exit 1 } else { Write-Host "all .ps1 files parse" }
+      - name: PowerShell scripts parse (PowerShell 7)
+        shell: pwsh
+        run: |
+          $bad = 0
+          Get-ChildItem -Recurse -Filter *.ps1 | ForEach-Object {
+            $errs = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errs) | Out-Null
+            foreach ($e in $errs) { Write-Host "$($_.Name):$($e.Extent.StartLineNumber): $($e.Message)"; $bad++ }
+          }
+          if ($bad) { exit 1 } else { Write-Host "all .ps1 files parse" }
+      - name: Python compiles on Windows
+        run: python -m py_compile lib/mm.py lib/daemon.py lib/tui.py lib/doctor.py lib/update.py lib/pixel.py lib/art.py
+  unix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell scripts
+        run: |
+          for f in install.sh monmine bin/monmine MONMINE.command; do bash -n "$f"; done
+          shellcheck -S warning install.sh monmine bin/monmine MONMINE.command
+      - name: Python compiles
+        run: python3 -m py_compile lib/*.py

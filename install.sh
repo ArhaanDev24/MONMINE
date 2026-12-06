@@ -3,7 +3,7 @@
 #   curl -fsSL https://monmine.vercel.app/install.sh | bash
 # (same file as https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/install.sh)
 # Downloads the latest MONMINE into ~/MONMINE and starts the setup.
-# Already installed? It just opens MONMINE (which offers updates by itself).
+# Already installed? It updates MONMINE (keeping your settings) and opens it.
 set -euo pipefail
 REPO="${MONMINE_REPO:-ArhaanDev24/MONMINE}"
 DEST="${MONMINE_DIR:-$HOME/MONMINE}"
@@ -14,17 +14,32 @@ command -v curl >/dev/null || { echo "Please install curl first."; exit 1; }
 command -v tar >/dev/null || { echo "Please install tar first."; exit 1; }
 
 if [ -f "$DEST/lib/mm.py" ]; then
-  say "MONMINE is already installed in $DEST: opening it"
+  say "Updating MONMINE in $DEST (your settings are kept)"
+  update=1
 else
   say "Downloading MONMINE into $DEST"
-  tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' EXIT
-  # HEAD = the repository's default branch
-  curl -fsSL "https://github.com/$REPO/archive/HEAD.tar.gz" | tar xz -C "$tmp"
+  update=0
+fi
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+# HEAD = the repository's default branch
+curl -fsSL "${MONMINE_ARCHIVE_URL:-https://github.com/$REPO/archive/HEAD.tar.gz}" | tar xz -C "$tmp"
+src="$(find "$tmp" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+[ -f "$src/lib/mm.py" ] || { echo "The download doesn't look like MONMINE."; exit 1; }
+if [ "$update" = 1 ]; then
+  # settings, the compiled miner, logs and git data stay as they are
+  for item in "$src"/* "$src"/.[!.]*; do
+    [ -e "$item" ] || continue
+    case "$(basename "$item")" in monmine.conf|monmine.local.conf|build|run|logs|.git) continue ;; esac
+    cp -R "$item" "$DEST/"
+  done
+  say "Updated"
+else
   mkdir -p "$(dirname "$DEST")"
-  mv "$tmp"/*/ "$DEST"
+  mv "$src" "$DEST"
   say "Downloaded"
 fi
+rm -rf "$tmp"
 chmod +x "$DEST/monmine" "$DEST/bin/monmine" "$DEST/MONMINE.command" 2>/dev/null || true
 # stdin is the curl pipe: give the setup the real keyboard
 exec "$DEST/monmine" < /dev/tty
