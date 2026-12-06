@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MONMINE: Monero mining for every PC you own</title>
+<meta name="description" content="Turn every Mac, Windows and Linux PC you own into a Monero miner. One wallet, one 4-digit PIN, a pixel-art dashboard, and updates that install themselves.">
+<meta property="og:title" content="MONMINE: every PC you own digs Monero into one wallet">
+<meta property="og:description" content="Install with one command. Join PCs with a 4-digit PIN. Watch pixel miners dig a potato.">
+<meta name="theme-color" content="#0b0a1a">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'><rect x='3' y='5' width='10' height='7' fill='%23d7af5f'/><rect x='2' y='6' width='12' height='5' fill='%23d7af5f'/><rect x='5' y='4' width='6' height='9' fill='%23d7af5f'/><rect x='6' y='6' width='2' height='1' fill='%23ffd787'/><rect x='9' y='9' width='1' height='1' fill='%23875f00'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0b0a1a; --bg2:#14122b; --ink:#f4ecd8; --mut:#9f98c4; --orange:#ff6a13; --gold:#ffd23f;
+  --potato:#d7af5f; --green:#3ce68a; --pink:#ff4fa3; --cyan:#3fe0ff; --line:#2c2754;
+  --px:"Press Start 2P", ui-monospace, monospace; --vt:"VT323", ui-monospace, monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:22px/1.35 var(--vt);
+  background-image:radial-gradient(circle at 20% 0%,#2a1d5a 0,transparent 45%),radial-gradient(circle at 90% 30%,#3b1440 0,transparent 40%);
+  background-attachment:fixed}
+a{color:var(--cyan)}
+img{max-width:100%;image-rendering:auto}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+.px{font-family:var(--px);letter-spacing:.5px}
+
+/* ── top ticker ── */
+.ticker{background:var(--orange);color:#1a0c00;font:12px/1 var(--px);overflow:hidden;white-space:nowrap;border-bottom:4px solid #9c3a00}
+.ticker span{display:inline-block;padding:9px 0;animation:tick 28s linear infinite}
+@keyframes tick{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}
+.blink{animation:blink 1s steps(2,start) infinite}
+@keyframes blink{to{visibility:hidden}}
+
+/* ── nav ── */
+nav{display:flex;align-items:center;gap:18px;padding:18px 0;flex-wrap:wrap}
+nav .logo{font:16px var(--px);color:var(--orange);text-decoration:none;text-shadow:3px 3px 0 #5a1e00}
+nav .links{margin-left:auto;display:flex;gap:16px;flex-wrap:wrap}
+nav .links a{color:var(--mut);text-decoration:none;font:10px var(--px)}
+nav .links a:hover{color:var(--gold)}
+
+/* ── hero ── */
+.hero{text-align:center;padding:20px 0 10px}
+.title{font:clamp(34px,8vw,78px)/1.05 var(--px);margin:10px 0 6px;color:var(--orange);
+  text-shadow:4px 4px 0 #8a2b00,8px 8px 0 #2b0d00;letter-spacing:2px}
+.title .o{color:var(--gold)}
+.tag{font-size:clamp(22px,3vw,30px);color:var(--ink);margin:16px auto 22px;max-width:760px}
+.tag b{color:var(--gold);font-weight:normal}
+
+/* the CRT monitor around the animation */
+.monitor{position:relative;max-width:980px;margin:18px auto 10px;padding:22px 22px 46px;background:linear-gradient(#cfc6b0,#a89f88);
+  border-radius:18px;box-shadow:0 0 0 4px #5b5444,0 18px 0 -2px #5b5444,0 30px 60px rgba(0,0,0,.6)}
+.screen{position:relative;border-radius:10px;overflow:hidden;background:#000;box-shadow:inset 0 0 0 4px #222,inset 0 0 40px rgba(0,0,0,.8)}
+#scene{display:block;width:100%;height:auto;image-rendering:pixelated;image-rendering:crisp-edges;aspect-ratio:16/9}
+.screen::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(to bottom,rgba(0,0,0,.18) 0 2px,transparent 2px 4px),radial-gradient(ellipse at center,transparent 60%,rgba(0,0,0,.45) 100%);
+  animation:flick 6s infinite}
+@keyframes flick{0%,96%,100%{opacity:1}97%{opacity:.85}98%{opacity:1}99%{opacity:.9}}
+.monitor .brand{position:absolute;left:28px;bottom:14px;font:10px var(--px);color:#5b5444}
+.monitor .led{position:absolute;right:34px;bottom:17px;width:12px;height:12px;border-radius:2px;background:var(--green);box-shadow:0 0 10px var(--green)}
+.monitor .knob{position:absolute;right:60px;bottom:12px;font:10px var(--px);color:#5b5444;background:none;border:0;cursor:pointer;padding:6px}
+.monitor .knob:hover{color:#2b2620}
+
+/* ── buttons ── */
+.btns{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin:26px 0 8px}
+.btn{font:13px var(--px);padding:16px 22px;color:#1a0c00;background:var(--gold);border:0;cursor:pointer;text-decoration:none;
+  box-shadow:inset -4px -4px 0 #b88a00,inset 4px 4px 0 #fff2a8,0 6px 0 #4a3300;transition:transform .05s}
+.btn:active{transform:translateY(4px);box-shadow:inset -4px -4px 0 #b88a00,inset 4px 4px 0 #fff2a8,0 2px 0 #4a3300}
+.btn.alt{background:#3b3570;color:var(--ink);box-shadow:inset -4px -4px 0 #231f48,inset 4px 4px 0 #5d56a0,0 6px 0 #110e28}
+
+/* ── sections ── */
+section{padding:56px 0 10px}
+h2{font:clamp(16px,2.6vw,24px)/1.4 var(--px);color:var(--gold);text-shadow:3px 3px 0 #5a3d00;margin:0 0 22px}
+h2 .n{color:var(--pink)}
+.lead{color:var(--mut);margin-top:-10px;margin-bottom:24px}
+
+/* 90s windows */
+.win{background:var(--bg2);border:3px solid #000;box-shadow:inset 3px 3px 0 #3d3874,inset -3px -3px 0 #07061a,6px 6px 0 #000;margin-bottom:22px}
+.win .bar{display:flex;align-items:center;gap:10px;padding:7px 10px;background:linear-gradient(90deg,#2c1b8f,#c2309e);font:10px var(--px);color:#fff}
+.win .bar i{margin-left:auto;display:flex;gap:5px;font-style:normal}
+.win .bar i b{width:14px;height:13px;background:#c9c3e6;box-shadow:inset -2px -2px 0 #6e6896,inset 2px 2px 0 #fff;display:block}
+.win .body{padding:18px 20px}
+
+/* install */
+.tabs{display:flex;gap:6px;margin-bottom:-3px;position:relative;z-index:1;flex-wrap:wrap}
+.tab{font:11px var(--px);padding:12px 16px;background:#211d45;color:var(--mut);border:3px solid #000;border-bottom:0;cursor:pointer}
+.tab[aria-selected=true]{background:var(--bg2);color:var(--gold)}
+.cmd{display:flex;align-items:stretch;gap:0;background:#000;border:3px solid #000;box-shadow:inset 0 0 0 2px #2d2a50}
+.cmd code{flex:1;padding:16px 14px;font:24px/1.2 var(--vt);color:var(--green);overflow-x:auto;white-space:nowrap}
+.cmd code::before{content:"$ ";color:var(--mut)}
+.cmd.ps code::before{content:"PS> "}
+.cmd button{font:11px var(--px);background:var(--orange);color:#1a0c00;border:0;padding:0 18px;cursor:pointer;box-shadow:inset -3px -3px 0 #9c3a00,inset 3px 3px 0 #ffb27a}
+.cmd button.done{background:var(--green)}
+.hint{color:var(--mut);margin:12px 2px 0}
+.hint kbd{font:18px var(--vt);background:#2a2650;padding:1px 6px;border:1px solid #4a4580}
+
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px}
+.step{background:var(--bg2);border:3px solid #000;box-shadow:6px 6px 0 #000;padding:16px;text-align:center}
+.step canvas{width:96px;height:96px;image-rendering:pixelated;display:block;margin:4px auto 10px}
+.step h3{font:12px/1.5 var(--px);color:var(--orange);margin:6px 0 8px}
+.step p{margin:0;color:var(--ink)}
+.step .k{display:inline-block;font:11px var(--px);background:var(--pink);color:#1a0010;padding:5px 7px;margin-bottom:6px}
+
+/* features */
+.feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:4px 22px}
+.feats .win .body{min-height:118px}
+.feats p{margin:0}
+
+/* shots */
+.shots{display:grid;grid-template-columns:2fr 1fr;gap:22px;align-items:start}
+.shots .win .body{padding:8px}
+@media (max-width:760px){.shots{grid-template-columns:1fr}}
+
+/* honest box + faq */
+.warn{border:3px dashed var(--gold);padding:16px 20px;background:#1d1830}
+.warn b{color:var(--gold);font-weight:normal}
+details{background:var(--bg2);border:3px solid #000;box-shadow:5px 5px 0 #000;margin-bottom:14px}
+summary{cursor:pointer;padding:14px 16px;font:11px/1.6 var(--px);color:var(--ink);list-style:none}
+summary::before{content:"► ";color:var(--orange)}
+details[open] summary::before{content:"▼ "}
+details>div{padding:0 18px 16px;color:var(--ink)}
+.flow{font:20px/1.4 var(--vt);color:var(--green);background:#000;padding:12px;overflow-x:auto;white-space:pre}
+
+footer{margin-top:60px;padding:30px 0 50px;border-top:4px dotted var(--line);text-align:center;color:var(--mut)}
+footer .badges{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:14px 0}
+.badge{font:9px var(--px);padding:6px 8px;border:2px solid;background:#000}
+.badge.a{color:var(--green)} .badge.b{color:var(--cyan)} .badge.c{color:var(--pink)} .badge.d{color:var(--gold)}
+
+#konami{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);font:clamp(16px,3vw,28px) var(--px);color:var(--gold);
+  text-shadow:4px 4px 0 #8a2b00;pointer-events:none;opacity:0;transition:opacity .3s;text-align:center;z-index:9}
+@media (max-width:640px){.monitor{padding:12px 12px 40px}.monitor .brand{display:none}.monitor .knob{right:40px}
+  nav .links{margin-left:0;gap:12px}nav .links a{font-size:9px}.cmd code{font-size:19px}}
+@media (prefers-reduced-motion:reduce){.ticker span,.blink,.screen::after{animation:none}}
+</style>
+</head>
+<body>
+
+<div class="ticker" aria-hidden="true"><span>★ NEW! MONMINE 3.2 ★ UPDATES INSTALL THEMSELVES ★ CONNECT YOUR WALLET FROM YOUR PHONE ★ JOIN ANY PC WITH A 4-DIGIT PIN ★ MAC · WINDOWS · LINUX ★ OLD PCS WELCOME ★</span></div>
+
+<div class="wrap">
+<nav>
+  <a class="logo" href="#">MONMINE</a>
+  <div class="links">
+    <a href="#install">INSTALL</a><a href="#how">HOW IT WORKS</a><a href="#features">FEATURES</a>
+    <a href="#paid">GETTING PAID</a><a href="https://github.com/ArhaanDev24/MONMINE">GITHUB</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <h1 class="title">M<span class="o">O</span>NMINE</h1>
+  <p class="tag">Every PC you own digs <b>Monero</b> into <b>one wallet</b>.<br>Install with one command. Join with a 4-digit PIN. Watch them dig.</p>
+
+  <div class="monitor">
+    <div class="screen"><canvas id="scene" width="192" height="108" role="img"
+      aria-label="Pixel-art animation: little miners walk up one by one and hit a giant potato with pickaxes; Monero coins fly out."></canvas></div>
+    <span class="brand">MONMINE-TRON 3000</span>
+    <button class="knob" id="sound" aria-pressed="false">♪ SOUND: OFF</button>
+    <span class="led" aria-hidden="true"></span>
+  </div>
+
+  <div class="btns">
+    <a class="btn" href="#install">▶ PRESS START</a>
+    <a class="btn alt" href="https://github.com/ArhaanDev24/MONMINE">★ GITHUB</a>
+  </div>
+  <p class="px blink" style="font-size:10px;color:var(--mut);margin-top:18px">INSERT PC TO CONTINUE</p>
+</header>
+
+<!-- ── install ── -->
+<section id="install">
+  <h2><span class="n">01</span> INSTALL</h2>
+  <p class="lead">One command per PC. No git, nothing to set up first. Run it on your first PC, then on every other one.</p>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="t-unix" aria-selected="true" aria-controls="p-unix">MAC / LINUX</button>
+    <button class="tab" role="tab" id="t-win" aria-selected="false" aria-controls="p-win">WINDOWS</button>
+  </div>
+  <div class="win">
+    <div class="bar">C:\MONMINE\INSTALL.EXE <i><b></b><b></b><b></b></i></div>
+    <div class="body">
+      <div id="p-unix" role="tabpanel">
+        <div class="cmd"><code id="c-unix">curl -fsSL https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/install.sh | bash</code><button data-copy="c-unix">COPY</button></div>
+        <p class="hint">Open <kbd>Terminal</kbd> (Mac: Spotlight → “Terminal”), paste, press <kbd>Enter</kbd>. Your password is asked once, to install the background miner.</p>
+      </div>
+      <div id="p-win" role="tabpanel" hidden>
+        <div class="cmd ps"><code id="c-win">irm https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/install.ps1 | iex</code><button data-copy="c-win">COPY</button></div>
+        <p class="hint">Right-click <kbd>Start</kbd> → <kbd>Terminal</kbd> (or <kbd>Windows PowerShell</kbd>), paste, press <kbd>Enter</kbd>, then click <kbd>Yes</kbd> on the admin prompt.</p>
+      </div>
+      <p class="hint">Then the setup asks two things: <b style="color:var(--gold);font-weight:normal">start a new group</b> (first PC: paste your wallet) or <b style="color:var(--gold);font-weight:normal">join “Home miners”</b> (every other PC: type the PIN). That's it.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ── how ── -->
+<section id="how">
+  <h2><span class="n">02</span> HOW IT WORKS</h2>
+  <div class="steps">
+    <div class="step"><canvas width="24" height="24" data-icon="pc"></canvas><span class="k">1</span><h3>INSTALL ON YOUR FIRST PC</h3><p>It becomes the <b style="color:var(--gold);font-weight:normal">hub</b>, and shows a 4-digit PIN.</p></div>
+    <div class="step"><canvas width="24" height="24" data-icon="coin"></canvas><span class="k">2</span><h3>CONNECT YOUR WALLET</h3><p>Paste your Monero address, or do it from your phone. No wallet yet? It walks you through one.</p></div>
+    <div class="step"><canvas width="24" height="24" data-icon="miner"></canvas><span class="k">3</span><h3>ADD MORE PCS</h3><p>Run the same command on each PC, pick <b style="color:var(--gold);font-weight:normal">Join</b>, type the PIN. A new miner walks up to the potato.</p></div>
+    <div class="step"><canvas width="24" height="24" data-icon="potato"></canvas><span class="k">4</span><h3>GET PAID</h3><p>The pool sends the Monero straight to your wallet, automatically. Nothing to claim.</p></div>
+  </div>
+</section>
+
+<!-- ── features ── -->
+<section id="features">
+  <h2><span class="n">03</span> FEATURES</h2>
+  <div class="feats">
+    <div class="win"><div class="bar">PIXEL_DASHBOARD.EXE <i><b></b><b></b><b></b></i></div><div class="body"><p>Every PC is a pixel miner with its own colours. New PCs walk in, offline ones fall asleep, laptops on battery sit down. In the terminal <i>and</i> on your phone.</p></div></div>
+    <div class="win"><div class="bar">ONE_WALLET.SYS <i><b></b><b></b><b></b></i></div><div class="body"><p>All PCs mine into one Monero wallet. Change it once on the hub and every PC switches by itself. The address is checksum-verified, so a typo can't lose your earnings.</p></div></div>
+    <div class="win"><div class="bar">AUTO_UPDATE.BAT <i><b></b><b></b><b></b></i></div><div class="body"><p>“MONMINE 3.3 is available” → press <b style="color:var(--gold);font-weight:normal">U</b>, or tap <b style="color:var(--gold);font-weight:normal">Update all PCs</b> on your phone. Every PC updates itself and keeps digging.</p></div></div>
+    <div class="win"><div class="bar">DOCTOR.COM <i><b></b><b></b><b></b></i></div><div class="body"><p><code style="color:var(--green)">monmine doctor</code> checks network, firewall, hub, pool and miner, and tells you exactly how to fix anything that's wrong.</p></div></div>
+    <div class="win"><div class="bar">LAPTOP_SAFE.INI <i><b></b><b></b><b></b></i></div><div class="body"><p>Laptops mine only while plugged in, at about half speed so they stay cool, and rest on battery.</p></div></div>
+    <div class="win"><div class="bar">ANY_PC.DRV <i><b></b><b></b><b></b></i></div><div class="body"><p>Mac (Intel & Apple Silicon), Windows 10/11 and Linux. Old PCs too: low-RAM machines switch to light mode by themselves. Compiled for each CPU, 0% dev fee where possible.</p></div></div>
+  </div>
+</section>
+
+<!-- ── screenshots ── -->
+<section id="shots">
+  <h2><span class="n">04</span> SCREENSHOTS</h2>
+  <div class="shots">
+    <div>
+      <div class="win"><div class="bar">WEB DASHBOARD <i><b></b><b></b><b></b></i></div><div class="body"><img src="img/web-dashboard.png" alt="MONMINE web dashboard with three pixel miners around a potato, hashrate and pending balance" loading="lazy"></div></div>
+      <div class="win"><div class="bar">TERMINAL <i><b></b><b></b><b></b></i></div><div class="body"><img src="img/terminal-dashboard.png" alt="MONMINE terminal dashboard with pixel miners" loading="lazy"></div></div>
+    </div>
+    <div class="win"><div class="bar">PHONE <i><b></b><b></b><b></b></i></div><div class="body"><img src="img/phone-wallet.png" alt="Connecting a Monero wallet from a phone" loading="lazy"></div></div>
+  </div>
+</section>
+
+<!-- ── getting paid ── -->
+<section id="paid">
+  <h2><span class="n">05</span> GETTING PAID</h2>
+  <p class="lead">MONMINE never holds your money. It goes from the pool straight to your own wallet.</p>
+  <div class="flow">YOUR PCs ──dig──▶ POOL (SupportXMR) ──sends XMR automatically──▶ YOUR WALLET (Cake / Feather)</div>
+  <p>The pool counts your PCs' work for your address and pays out once you reach its minimum (0.3 XMR, or 0.1 if you lower it on supportxmr.com). Only your wallet's secret words can spend it. MONMINE never asks for them.</p>
+  <div class="warn"><b>BE REALISTIC:</b> CPU mining earns little. A few home PCs make well under 0.001 XMR a day, so the first payout can take months, and old PCs can cost more in electricity than they earn. The dashboard shows your own estimate.</div>
+</section>
+
+<!-- ── faq ── -->
+<section id="faq">
+  <h2><span class="n">06</span> FAQ</h2>
+  <details><summary>I don't have a Monero wallet. Help?</summary><div>Install <b>Cake Wallet</b> (phone) or <b>Feather</b> (computer), create a wallet, write the secret words on paper, and copy the address that starts with 4. The setup has a step-by-step guide (press <b>H</b>), and there's a <a href="https://github.com/ArhaanDev24/MONMINE/blob/HEAD/docs/WALLET.md">full wallet guide</a>.</div></details>
+  <details><summary>My other PCs can't find the group</summary><div>They must be on the same Wi-Fi/router as the hub. Run <code>monmine doctor</code> on the hub: it checks the firewall and tells you the fix. You can always join by typing the hub's address.</div></details>
+  <details><summary>Is it safe? What does it install?</summary><div>The open-source XMRig miner (checksum-verified, or compiled on your PC) and a small background service that starts at boot. PCs join only with your PIN, and the web page can't change an existing wallet. Only run it on computers you own.</div></details>
+  <details><summary>How do I stop it?</summary><div>Open <code>monmine</code> → <b>Stop mining on all PCs</b> (or one PC), or tap the button on the web dashboard. <code>monmine uninstall</code> removes it completely.</div></details>
+</section>
+
+<footer>
+  <p class="px" style="font-size:12px;color:var(--orange)">MONMINE</p>
+  <div class="badges"><span class="badge a">MAC</span><span class="badge b">WINDOWS</span><span class="badge c">LINUX</span><span class="badge d">100% POTATO</span></div>
+  <p>Open source on <a href="https://github.com/ArhaanDev24/MONMINE">GitHub</a> · Best viewed at 800×600 · Made with ♥ and potatoes</p>
+  <p style="font-size:18px">psst… try ↑ ↑ ↓ ↓ ← → ← → B A</p>
+</footer>
+</div>
+<div id="konami" aria-live="polite"></div>
+
+<script>
+const SP = {"palette":{"P":"#d7af5f","p":"#af8700","h":"#ffd787","e":"#875f00","S":"#ffd7af","K":"#000000","B":"#5f5f87","F":"#5f0000","W":"#af5f00","I":"#bcbcbc","L":"#ffff00","c":"#ffaf00","z":"#afd7ff","g":"#6c6c6c","G":"#444444","d":"#87875f"},"outfits":[["#ff8700","#0087af"],["#ff0000","#008700"],["#0087ff","#d75f00"],["#ff00ff","#00afaf"],["#00ff00","#8700af"],["#ffffff","#d70000"],["#ffd700","#005faf"],["#00ffff","#af5f00"]],"sprites":{"up":["..IIII.........",".I..W..........","....W..........",".....W.HHH.....",".....SHHHHL....","......SSSSS....","......SSKSK....","......SSSSS....","......CCCC.....",".....CCCCCC....",".....CCCCCC....","......CCCC.....","......BBBB.....","......BB.BB....","......BB.BB....",".....FFF.FFF..."],"hit":["...............","...............","...............","........HHH....",".......HHHHL...","........SSSS...","........SKSK...","........SSSS...","......CCCC.....",".....CCCCCSW...",".....CCCCC.SW.I","......CCCC...WI","......BBBB...II","......BB.BB....","......BB.BB....",".....FFF.FFF..."],"sit":["...............","...............","...............","...............","...............","......HHH......",".....HHHHL.....","......SSSS.....","......SKSK.....","......SSSS.....",".....CCCC......","....SCCCCS.....","....CCCCCC.I...","....BBBBBBWI...","....BBBBBBW....","...FFF..FFF...."],"sleep":["........z......","..........z....",".........z.....","...............","...............","...............","...............","...............","...............","...............",".....GGGG......","....gggggGG....","...gggggggKg...","..GGGGGGGgg....","..GGGGGGGG.....","..GG....GG....."],"potato":["..........pPPPPPPPp...........","......ppPPPPhhPPPPPPPPp.......","....pPPPPPhhhhPPPePPPPPPp.....","...pPPePPPPhhPPPPPPPPPPPPp....","..pPPPPPPPPPPPPPPPPPPePPPPPp..",".pPPPPPPPPPPPePPPPPPPPPPPPPPp.",".pPPPPPPPPPPPPPPPPPPPPPPPPPPp.","pPPPPPePPPPPPPPPPPPPPPePPPPPPp","pPPPPPPPPPPPPPPPPPPPPPPPPPPPPp","pPPPPPPPPPPPPPePPPPPPPPPPPPPpp",".pPPPPPPPPPPPPPPPPPPPPPPPPPPp.",".ppPPPPPPePPPPPPPPPPPPPePPPpp.","..ppPPPPPPPPPPPPPPPPPPPPPPpp..","...pppPPPPPPPPPPPPPPPPPpppp...",".....pppppPPPPPPPPPppppp......","..........pppppppppp.........."]},"miner_w":15,"miner_h":16};
+(() => {
+"use strict";
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ── install commands: use this site's own address once it's live ─────────────
+const live = /^https?:$/.test(location.protocol) && !/^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(location.hostname);
+const base = live ? location.origin : "https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD";
+document.getElementById("c-unix").textContent = "curl -fsSL " + base + "/install.sh | bash";
+document.getElementById("c-win").textContent = "irm " + base + "/install.ps1 | iex";
+const tabs = [["t-unix", "p-unix"], ["t-win", "p-win"]];
+function pick(id) { tabs.forEach(([t, p]) => { const on = t === id; document.getElementById(t).setAttribute("aria-selected", on); document.getElementById(p).hidden = !on; }); }
+tabs.forEach(([t]) => document.getElementById(t).addEventListener("click", () => pick(t)));
+if (/Windows/i.test(navigator.userAgent)) pick("t-win");
+document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", async () => {
+  const text = document.getElementById(b.dataset.copy).textContent;
+  try { await navigator.clipboard.writeText(text); } catch (e) {
+    const r = document.createRange(); r.selectNodeContents(document.getElementById(b.dataset.copy));
+    getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand("copy");
+  }
+  b.textContent = "COPIED!"; b.classList.add("done"); beep(880, .06, "square"); beep(1320, .08, "square", .07);
+  setTimeout(() => { b.textContent = "COPY"; b.classList.remove("done"); }, 1600);
+}));
+
+// ── 8-bit sound (off until you turn it on) ────────────────────────────────────
+let audio = null, soundOn = false;
+const sbtn = document.getElementById("sound");
+sbtn.addEventListener("click", () => {
+  soundOn = !soundOn; sbtn.textContent = "♪ SOUND: " + (soundOn ? "ON" : "OFF"); sbtn.setAttribute("aria-pressed", soundOn);
+  if (soundOn && !audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+  if (soundOn) { beep(523, .08); beep(659, .08, "square", .09); beep(784, .12, "square", .18); }
+});
+function beep(f, dur, type = "square", delay = 0, vol = .04) {
+  if (!soundOn || !audio) return;
+  const t = audio.currentTime + delay, o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur + .02);
+}
+
+// ── tiny pixel font (3x5, some letters wider) ─────────────────────────────────
+const F = {"0":"111101101101111","1":"010110010010111","2":"111001111100111","3":"111001111001111","4":"101101111001001",
+"5":"111100111001111","6":"111100111101111","7":"111001010010010","8":"111101111101111","9":"111101111001111",
+"A":"010101111101101","B":"110101110101110","C":"111100100100111","D":"110101101101110","E":"111100110100111",
+"F":"111100110100100","G":"111100101101111","H":"101101111101101","I":"111010010010111","J":"001001001101111",
+"K":"101101110101101","L":"100100100100111","O":"111101101101111","P":"110101110100100","R":"110101110101101",
+"S":"111100111001111","T":"111010010010010","U":"101101101101111","V":"101101101101010","X":"101101010101101",
+"Y":"101101010010010","Z":"111001010100111","+":"000010111010000","-":"000000111000000",".":"000000000000010",
+":":"000010000010000","/":"001001010100100","!":"010010010000010"," ":"000000000000000"};
+const WIDE = {"M":["10001","11011","10101","10001","10001"],"N":["1001","1101","1011","1001","1001"],"W":["10001","10001","10101","11011","10001"]};
+function glyph(ch) { if (WIDE[ch]) return WIDE[ch]; const g = F[ch] || F[" "]; return [0,1,2,3,4].map(r => g.substr(r * 3, 3)); }
+function textW(s) { let w = 0; for (const ch of s) w += glyph(ch)[0].length + 1; return w - 1; }
+function text(ctx, s, x, y, col, shadow) {
+  if (shadow) text(ctx, s, x + 1, y + 1, shadow);
+  ctx.fillStyle = col;
+  for (const ch of s) { const g = glyph(ch); g.forEach((row, r) => { for (let c = 0; c < row.length; c++) if (row[c] === "1") ctx.fillRect(x + c, y + r, 1, 1); }); x += g[0].length + 1; }
+}
+
+// ── sprites ───────────────────────────────────────────────────────────────────
+function blit(ctx, sp, x, y, cols, flip, grey) {
+  for (let dy = 0; dy < sp.length; dy++) {
+    const row = flip ? sp[dy].split("").reverse().join("") : sp[dy];
+    for (let dx = 0; dx < row.length; dx++) {
+      const ch = row[dx]; if (ch === ".") continue;
+      let c = cols[ch] || SP.palette[ch] || "#f0f";
+      if (grey && !"zK".includes(ch)) c = "HCSL".includes(ch) ? "#6c6c6c" : "#444";
+      ctx.fillStyle = c; ctx.fillRect(x + dx, y + dy, 1, 1);
+    }
+  }
+}
+function coin(ctx, x, y, s = 1) { // Monero-orange coin with an "M"
+  const P = ["..ooooo..", ".ollllooo", "ollwolwoo", "olwwwwwod", "olwowowod", "oowooowod", "ooooooodd", ".oooooddd", "..ddddd.."];
+  const C = { o: "#ff6a13", l: "#ffa45c", w: "#fff4e0", d: "#a83a00" };
+  P.forEach((row, r) => { for (let c = 0; c < row.length; c++) { const k = row[c]; if (k !== ".") { ctx.fillStyle = C[k]; ctx.fillRect(x + c * s, y + r * s, s, s); } } });
+}
+
+// ── the main scene ────────────────────────────────────────────────────────────
+const cv = document.getElementById("scene"), ctx = cv.getContext("2d");
+const W = 192, H = 108, GROUND = 92;
+const MW = SP.miner_w, MH = SP.miner_h, POT = SP.sprites.potato, PW = POT[0].length, PH = POT.length;
+const PX = Math.floor(W / 2 - PW / 2), PY = GROUND - PH;
+const NAMES = ["MY-MAC", "MAC-MINI", "HP-LAPTOP", "MAC-MINI-2", "OLD-PC", "GAMING-PC"];
+const SKY = [ // day → sunset → night → dawn (top, bottom)
+  ["#3a7bd5", "#9fd3ff"], ["#3b2a7a", "#ff8a4c"], ["#07061a", "#1c1550"], ["#2b3a8a", "#ffb38a"]];
+const stars = Array.from({ length: 46 }, (_, i) => ({ x: (i * 53) % W, y: (i * 29) % 60, t: i % 7 }));
+const clouds = [{ x: 20, y: 14, w: 26, v: .05 }, { x: 110, y: 8, w: 34, v: .035 }, { x: 160, y: 24, w: 20, v: .06 }];
+const hills = Array.from({ length: W }, (_, x) => Math.round(70 + 6 * Math.sin(x / 17) + 4 * Math.sin(x / 7 + 1)));
+const hills2 = Array.from({ length: W }, (_, x) => Math.round(80 + 4 * Math.sin(x / 11 + 2) + 2 * Math.sin(x / 5)));
+
+let miners = [], parts = [], coins = [], banner = null, tick = 0, xmr = 0, gold = 0, payoutFlash = 0;
+function slotX(i) { const ring = Math.floor(i / 2); return i % 2 === 0 ? PX - (ring + 1) * (MW + 2) + 3 : PX + PW + ring * (MW + 2) - 3; }
+function addMiner() {
+  const i = miners.length; if (i >= 6) return;
+  const left = i % 2 === 0;
+  miners.push({ i, name: NAMES[i], x: left ? -MW - 4 : W + 4, tx: slotX(i), left, phase: (i * 2) % 4, walking: true });
+  banner = { text: NAMES[i] + " JOINED!", t: 0 };
+  beep(392, .07); beep(523, .07, "square", .08); beep(784, .1, "square", .16);
+}
+function lerp(a, b, t) { return a + (b - a) * t; }
+function mix(c1, c2, t) {
+  const a = parseInt(c1.slice(1), 16), b = parseInt(c2.slice(1), 16);
+  const r = Math.round(lerp(a >> 16, b >> 16, t)), g = Math.round(lerp(a >> 8 & 255, b >> 8 & 255, t)), bl = Math.round(lerp(a & 255, b & 255, t));
+  return "#" + ((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1);
+}
+function skyAt(phase) { const n = SKY.length, f = phase * n, i = Math.floor(f) % n, t = f - Math.floor(f); return [mix(SKY[i][0], SKY[(i + 1) % n][0], t), mix(SKY[i][1], SKY[(i + 1) % n][1], t)]; }
+
+function drawBackground() {
+  const phase = (tick / 1400) % 1;           // a full day every ~4 minutes
+  const [top, bot] = skyAt(phase);
+  for (let y = 0; y < GROUND; y++) {          // dithered gradient, 90s style
+    const t = y / GROUND, band = Math.floor(t * 12) / 12, next = Math.min(1, band + 1 / 12);
+    for (let x = 0; x < W; x++) {
+      const d = ((x + y) & 1) && (t * 12 % 1 > .5);
+      ctx.fillStyle = mix(top, bot, d ? next : band); ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  const night = Math.max(0, 1 - Math.abs(phase - .5) * 4);  // 0..1 around phase .5
+  if (night > .05) stars.forEach(s => { if ((tick + s.t * 9) % 40 < 34) { ctx.fillStyle = night > .5 ? "#fff" : "#9fa6d6"; ctx.fillRect(s.x, s.y, 1, 1); } });
+  // sun / moon on an arc
+  const a = phase * Math.PI * 2, sx = Math.round(W / 2 + Math.cos(a - Math.PI / 2) * 80), sy = Math.round(62 + Math.sin(a - Math.PI / 2) * 52);
+  const moon = night > .3;
+  ctx.fillStyle = moon ? "#e8e6ff" : "#ffd23f";
+  for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) if (dx * dx + dy * dy <= 22) ctx.fillRect(sx + dx, sy + dy, 1, 1);
+  if (moon) { ctx.fillStyle = mix(top, bot, .3); for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) if ((dx - 3) * (dx - 3) + (dy + 1) * (dy + 1) <= 14) ctx.fillRect(sx + dx, sy + dy, 1, 1); }
+  // clouds
+  clouds.forEach(c => {
+    c.x += c.v; if (c.x > W + 10) c.x = -c.w - 10;
+    const cx = Math.round(c.x);
+    ctx.fillStyle = night > .5 ? "#3a3870" : "#ffffff";
+    ctx.fillRect(cx + 4, c.y, c.w - 8, 2); ctx.fillRect(cx, c.y + 2, c.w, 3);
+    ctx.fillRect(cx + 6, c.y - 2, Math.round(c.w / 3), 2);
+    ctx.fillStyle = night > .5 ? "#24224c" : "#c9d6ff"; ctx.fillRect(cx + 1, c.y + 5, c.w - 2, 1);
+  });
+  // hills
+  for (let x = 0; x < W; x++) {
+    ctx.fillStyle = night > .5 ? "#1b2a4a" : "#2f6d5a"; ctx.fillRect(x, hills[x], 1, GROUND - hills[x]);
+    ctx.fillStyle = night > .5 ? "#1f3b3a" : "#3f8f4f"; ctx.fillRect(x, hills2[x], 1, GROUND - hills2[x]);
+  }
+  // ground
+  ctx.fillStyle = "#5aa93c"; ctx.fillRect(0, GROUND, W, 2);
+  ctx.fillStyle = "#3f7d2a"; for (let x = 0; x < W; x += 3) ctx.fillRect(x, GROUND + 2, 2, 1);
+  ctx.fillStyle = "#6b4423"; ctx.fillRect(0, GROUND + 3, W, H - GROUND - 3);
+  ctx.fillStyle = "#4e301a"; for (let x = 0; x < W; x++) for (let y = GROUND + 4; y < H; y++) if ((x * 7 + y * 13) % 23 === 0) ctx.fillRect(x, y, 1, 1);
+  ctx.fillStyle = "#8a5a32"; for (let x = 2; x < W; x += 19) ctx.fillRect(x, GROUND + 7 + (x % 5), 2, 1);
+}
+
+function strike(m) {
+  const sx = m.left ? PX + 2 : PX + PW - 3, sy = PY + 4 + (m.i % 3) * 3;
+  for (let k = 0; k < 4; k++) parts.push({ x: sx, y: sy, vx: (m.left ? 1 : -1) * (Math.random() * .8 + .2) * -1, vy: -Math.random() * 1.6 - .4, life: 18 + Math.random() * 10, c: Math.random() < .5 ? "#ffd787" : "#af8700" });
+  if (Math.random() < .28 || gold) coins.push({ x: sx - 4, y: sy - 4, vx: (m.left ? -1 : 1) * .5, vy: -2.2, t: 0 });
+  beep(140 + Math.random() * 30, .05, "square", 0, .03);
+}
+
+function frame() {
+  tick++;
+  // story: a new PC joins every ~4.5 s until there are six
+  if (tick === 1 || (miners.length < 6 && tick % 75 === 0)) addMiner();
+  drawBackground();
+  // potato (golden after the cheat code)
+  const potCols = gold ? { P: "#ffd23f", p: "#c79a00", h: "#fff6b0", e: "#a37a00" } : {};
+  blit(ctx, POT, PX, PY + (payoutFlash > 0 && tick % 2 ? -1 : 0), potCols, false, false);
+  // miners
+  miners.forEach(m => {
+    let sp = SP.sprites.up, y = GROUND - MH;
+    if (m.walking) {
+      m.x += (m.tx > m.x ? 1 : -1) * .9;
+      if (Math.abs(m.tx - m.x) < 1) { m.x = m.tx; m.walking = false; }
+      if (tick % 6 < 3) y -= 1;                  // bobbing walk
+    } else if (tick % 4 === 0) {
+      m.phase = (m.phase + 1) % 4;
+      if (m.phase === 2) strike(m);
+    }
+    if (!m.walking && m.phase === 2) sp = SP.sprites.hit;
+    const o = SP.outfits[m.i % SP.outfits.length];
+    blit(ctx, sp, Math.round(m.x), y, { H: o[0], C: o[1] }, !m.left, false);
+  });
+  // chips
+  parts = parts.filter(p => p.life-- > 0);
+  parts.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += .12; if (p.y > GROUND - 1) { p.y = GROUND - 1; p.vy *= -.3; p.vx *= .6; } ctx.fillStyle = p.c; ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); });
+  // coins: pop out of the potato, then fly into the counter
+  const HX = W - 12, HY = 3;
+  coins = coins.filter(c => {
+    if (c.rain) { c.y += 1.4; coin(ctx, Math.round(c.x), Math.round(c.y)); return c.y < H; }
+    c.t++;
+    if (c.t < 16) { c.x += c.vx; c.y += c.vy; c.vy += .18; }
+    else { c.x = lerp(c.x, HX, .14); c.y = lerp(c.y, HY, .14); }
+    coin(ctx, Math.round(c.x), Math.round(c.y));
+    if (Math.abs(c.x - HX) < 2 && Math.abs(c.y - HY) < 2) {
+      xmr += 0.00013; beep(988, .05, "square", 0, .03); beep(1319, .09, "square", .05, .03);
+      if (xmr >= 0.01) { xmr = 0; payoutFlash = 90; beep(523, .1); beep(659, .1, "square", .1); beep(784, .1, "square", .2); beep(1047, .25, "square", .3); }
+      return false;
+    }
+    return true;
+  });
+  // HUD
+  ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(0, 0, W, 11);
+  text(ctx, "PCS " + miners.length + "/6", 3, 3, "#3ce68a", "#000");
+  const xs = xmr.toFixed(5) + " XMR";
+  coin(ctx, W - 13, 1); text(ctx, xs, W - 16 - textW(xs), 3, "#ffd23f", "#000");
+  text(ctx, "DEMO", Math.round(W / 2 - textW("DEMO") / 2), 3, tick % 60 < 40 ? "#ff4fa3" : "#7a2550");
+  if (banner) {
+    banner.t++;
+    if (banner.t < 110) {
+      const w = textW(banner.text) + 8, x = Math.round(W / 2 - w / 2), y = 16 + (banner.t < 8 ? 8 - banner.t : 0);
+      ctx.fillStyle = "#000"; ctx.fillRect(x - 1, y - 1, w + 2, 11); ctx.fillStyle = "#2c1b8f"; ctx.fillRect(x, y, w, 9);
+      text(ctx, banner.text, x + 4, y + 2, banner.t % 20 < 14 ? "#ffd23f" : "#fff", null);
+    } else banner = null;
+  }
+  if (payoutFlash > 0) {
+    payoutFlash--;
+    const s = "PAYOUT! SENT TO YOUR WALLET", w = textW(s) + 8, x = Math.round(W / 2 - w / 2);
+    ctx.fillStyle = "#000"; ctx.fillRect(x - 1, 29, w + 2, 11); ctx.fillStyle = payoutFlash % 10 < 5 ? "#ff6a13" : "#c2309e"; ctx.fillRect(x, 30, w, 9);
+    text(ctx, s, x + 4, 32, "#fff", null);
+    if (payoutFlash % 6 === 0) coins.push({ x: Math.random() * (W - 9), y: -9, rain: true });
+  }
+}
+
+let last = 0;
+function loop(ts) {
+  if (ts - last >= (reduce ? 400 : 60)) { last = ts; frame(); }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ── small pixel icons in "How it works" ───────────────────────────────────────
+document.querySelectorAll("canvas[data-icon]").forEach(c => {
+  const g = c.getContext("2d"), kind = c.dataset.icon;
+  if (kind === "miner") blit(g, SP.sprites.hit, 4, 4, { H: SP.outfits[1][0], C: SP.outfits[1][1] }, false, false);
+  if (kind === "potato") { g.save(); g.translate(0, 0); blit(g, POT.map(r => r.slice(3, 27)), 0, 4, {}, false, false); g.restore(); }
+  if (kind === "coin") { coin(g, 3, 3, 2); }
+  if (kind === "pc") {
+    g.fillStyle = "#c9c3e6"; g.fillRect(2, 3, 20, 14); g.fillStyle = "#1b1840"; g.fillRect(4, 5, 16, 10);
+    g.fillStyle = "#3ce68a"; g.fillRect(6, 7, 2, 1); g.fillRect(9, 7, 7, 1); g.fillRect(6, 9, 9, 1); g.fillRect(6, 11, 5, 1);
+    g.fillStyle = "#8f89b8"; g.fillRect(9, 17, 6, 2); g.fillRect(6, 19, 12, 2);
+  }
+});
+
+// ── ↑↑↓↓←→←→BA: golden potato ─────────────────────────────────────────────────
+const code = ["ArrowUp","ArrowUp","ArrowDown","ArrowDown","ArrowLeft","ArrowRight","ArrowLeft","ArrowRight","b","a"];
+let pos = 0;
+addEventListener("keydown", e => {
+  pos = (e.key === code[pos] || e.key.toLowerCase() === code[pos]) ? pos + 1 : (e.key === code[0] ? 1 : 0);
+  if (pos === code.length) {
+    pos = 0; gold = 1; while (miners.length < 6) addMiner();
+    const k = document.getElementById("konami"); k.textContent = "★ GOLDEN POTATO ★\n+30 LIVES"; k.style.whiteSpace = "pre"; k.style.opacity = 1;
+    beep(659, .1); beep(784, .1, "square", .1); beep(988, .1, "square", .2); beep(1319, .3, "square", .3);
+    document.getElementById("scene").scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => { k.style.opacity = 0; }, 2500); setTimeout(() => { gold = 0; }, 15000);
+  }
+});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "installCommand": "",
+  "outputDirectory": "site",
+  "cleanUrls": true,
+  "rewrites": [
+    { "source": "/install.sh", "destination": "https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/install.sh" },
+    { "source": "/install.ps1", "destination": "https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/install.ps1" }
+  ],
+  "headers": [
+    { "source": "/install.(sh|ps1)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=300" }] }
+  ]
+}
