@@ -308,7 +308,6 @@ function Cmd-Update {
   if ($task -and $task.State -ne "Disabled") { Cmd-Start }
   Ok "Up to date"
 }
-}
 
 function Cmd-Uninstall {
   Stop-Miners
