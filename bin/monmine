@@ -246,6 +246,29 @@ EOF
   rm -f "$tmp"
 }
 
+mac_firewall() {
+  # The hub runs as a background service, so macOS never shows its "Allow incoming
+  # connections?" prompt. With the firewall on, other PCs couldn't reach it.
+  local fw=/usr/libexec/ApplicationFirewall/socketfilterfw py app
+  [ -x "$fw" ] || return 0
+  if as_root "$fw" --getblockall 2>/dev/null | grep -qi "enabled"; then
+    warn "macOS firewall is set to 'Block all incoming connections': other PCs can't reach this hub."
+    warn "Turn it off: System Settings > Network > Firewall > Options > uncheck 'Block all incoming connections'."
+  fi
+  as_root "$fw" --getglobalstate 2>/dev/null | grep -qi "enabled\|state = [12]" || return 0
+  step "macOS firewall: allowing other PCs to reach this hub"
+  py="$(python3 -c 'import os,sys; print(os.path.realpath(sys.executable))' 2>/dev/null)"
+  [ -n "$py" ] || return 0
+  set -- "$py"
+  # Apple's and python.org's Python run as Python.app inside the framework: allow that too
+  app="$(python3 -c 'import os,sys; print(os.path.join(sys.base_prefix, "Resources/Python.app/Contents/MacOS/Python"))' 2>/dev/null)"
+  [ -n "$app" ] && [ -x "$app" ] && set -- "$@" "$app"
+  for app in "$@"; do
+    as_root "$fw" --add "$app" >/dev/null 2>&1 || true
+    as_root "$fw" --unblockapp "$app" >/dev/null 2>&1 || true
+  done
+}
+
 tune_system() {
   if [ "$OS" = Darwin ]; then
     if [ "${LAPTOP:-}" = 1 ]; then
@@ -257,6 +280,7 @@ tune_system() {
       step "Power: never sleep, restart after a power cut, wake on LAN"
       as_root pmset -a sleep 0 disksleep 0 powernap 0 autorestart 1 womp 1 >/dev/null 2>&1 || warn "pmset failed (non-fatal)"
     fi
+    [ "$ROLE" = hub ] && mac_firewall
   else
     local pages=1280
     if [ "$(python3 -c 'import sys; sys.path.insert(0,"'"$MONMINE_HOME"'/lib"); import mm; print(mm.rx_mode(mm.load()))')" = light ]; then
