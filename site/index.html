@@ -11,234 +11,282 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect x='3' y='5' width='10' height='8' fill='%23d7af5f'/%3E%3Crect x='2' y='7' width='12' height='4' fill='%23d7af5f'/%3E%3Crect x='5' y='4' width='6' height='1' fill='%23af8700'/%3E%3Crect x='6' y='8' width='1' height='1' fill='%23875f00'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%23875f00'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Silkscreen&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Pixelify+Sans:wght@400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root {
-  --paper: #f2ead7; --card: #fbf7ec; --ink: #1d1b17; --ink2: #5a544a; --line: #d3c8ad;
-  --accent: #e8641c;
-  --serif: "Literata", Georgia, serif;
-  --cond: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --paper: #f2ead7; --panel: #fbf7ec; --panel2: #fff1dc; --edge: #1d1b17; --ink: #1d1b17; --dim: #5a544a; --line: #d3c8ad;
+  --coin: #e8641c; --orange: #e8641c; --green: #2f8a3c; --red: #c0392b; --blue: #3a6fb0; --shadow: #1d1b17;
+  --dark: #1d1b17; --dark2: #2a2722; --light: #f2ead7; --ldim: #cfc6b2;
+  --pixel: "Silkscreen", monospace;
+  --body: "Pixelify Sans", "Trebuchet MS", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
-  --pixel: "Silkscreen", var(--mono);
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body { margin: 0; color: var(--ink); background: var(--paper); font: 19px/1.55 var(--serif); -webkit-font-smoothing: antialiased; }
-body::before {
-  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50; opacity: .3; mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45  0 0 0 0 .4  0 0 0 0 .3  0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; scroll-padding-top: 70px; }
+body {
+  margin: 0; color: var(--ink); font: 20px/1.5 var(--body);
+  background: var(--paper);
 }
-a { color: inherit; text-underline-offset: 3px; }
-a:hover { color: var(--accent); }
-::selection { background: var(--accent); color: #fff; }
-code { font-family: var(--mono); font-size: .88em; background: #e6dcc3; padding: .08em .35em; border-radius: 3px; }
-.wrap { max-width: 1120px; margin: 0 auto; padding: 0 32px; }
-section { padding: 110px 0; border-top: 2px solid var(--ink); }
-.kicker { font: 700 15px/1 var(--cond); letter-spacing: .22em; text-transform: uppercase; color: var(--accent); margin: 0 0 14px; }
-h2 { font: 700 clamp(40px, 6vw, 68px)/.98 var(--cond); text-transform: uppercase; margin: 0 0 16px; letter-spacing: .005em; }
-.sub { font-size: 21px; color: var(--ink2); margin: 0 0 48px; max-width: 34em; }
+body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45  0 0 0 0 .4  0 0 0 0 .3  0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
+a { color: var(--coin); }
+a:hover { color: var(--ink); }
+::selection { background: var(--orange); color: #fff; }
+code { font-family: var(--mono); font-size: .8em; background: #e6dcc3; color: var(--ink); padding: .1em .4em; }
+.wrap { max-width: 1140px; margin: 0 auto; padding: 0 28px; }
 
-/* ── top bar ── */
-.bar { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
-.mark { font: 400 26px/1 var(--pixel); text-decoration: none; }
-.mark span { color: var(--accent); }
-.bar nav { display: flex; gap: 28px; font: 600 16px/1 var(--cond); letter-spacing: .14em; text-transform: uppercase; }
-.bar nav a { text-decoration: none; }
+/* notched pixel border: the 90s dialog box */
+.px { background: var(--panel); position: relative;
+  box-shadow: 0 -4px 0 0 var(--edge), 0 4px 0 0 var(--edge), -4px 0 0 0 var(--edge), 4px 0 0 0 var(--edge), 8px 12px 0 0 var(--shadow); }
+.px.inset { box-shadow: 0 -4px 0 0 var(--edge), 0 4px 0 0 var(--edge), -4px 0 0 0 var(--edge), 4px 0 0 0 var(--edge); }
 
-/* ── hero ── */
-.hero { padding: 40px 0 100px; }
-.hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 56px; align-items: center; }
-.hero h1 { font: 400 clamp(54px, 8vw, 92px)/.95 var(--pixel); margin: 0 0 18px; letter-spacing: -.01em; }
-.hero h1 span { color: var(--accent); }
-.hero .tag { font: 700 clamp(26px, 3.2vw, 36px)/1.1 var(--cond); text-transform: uppercase; margin: 0 0 10px; }
-.hero .tag2 { font-size: 20px; color: var(--ink2); margin: 0 0 34px; }
-.screen { border: 3px solid var(--ink); background: #000; line-height: 0; box-shadow: 10px 10px 0 var(--ink); }
+/* chunky game buttons */
+.btn, .copy { font: 700 18px/1 var(--pixel); letter-spacing: .04em; text-transform: uppercase; cursor: pointer; border: none; color: #fff;
+  background: var(--coin); padding: 14px 20px; box-shadow: inset -4px -5px 0 0 #b0470f, inset 4px 4px 0 0 #f59a5e, 0 0 0 4px var(--ink); transition: transform .05s; }
+.btn:hover, .copy:hover { filter: brightness(1.08); }
+.btn:active, .copy:active { transform: translateY(3px); box-shadow: inset 4px 5px 0 0 #b0470f, 0 0 0 4px var(--ink); }
+.copy.done { background: var(--green); box-shadow: inset -4px -5px 0 0 #1f5e29, inset 4px 4px 0 0 #6cc07a, 0 0 0 4px var(--ink); }
+
+/* ── HUD ── */
+.hud { position: sticky; top: 0; z-index: 40; background: var(--dark); color: var(--light); border-bottom: 4px solid var(--coin); }
+.hud .wrap { display: flex; align-items: center; gap: 22px; height: 58px; }
+.hud .logo { font: 700 22px/1 var(--pixel); text-decoration: none; color: var(--light); }
+.hud .logo span { color: var(--orange); }
+.hud .stat { font: 400 15px/1 var(--pixel); color: var(--ldim); white-space: nowrap; }
+.hud .stat b { color: #ffb37a; font-weight: 400; }
+.hud .stat .g { color: #7fd88b; }
+.hud .bar { flex: 1; height: 14px; background: var(--dark2); box-shadow: 0 0 0 3px var(--ldim); max-width: 220px; margin-left: auto; position: relative; }
+.hud .bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: repeating-linear-gradient(90deg, var(--coin) 0 10px, #b0470f 10px 12px); transition: width .2s steps(6); }
+.hud nav { display: flex; gap: 18px; }
+.hud nav a { font: 400 15px/1 var(--pixel); color: var(--light); text-decoration: none; padding-left: 16px; position: relative; }
+.hud nav a::before { content: "▶"; position: absolute; left: 0; font-size: 11px; top: 1px; color: var(--coin); opacity: 0; }
+.hud nav a:hover::before, .hud nav a.on::before { opacity: 1; }
+.hud nav a.on { color: #ffb37a; }
+
+/* ── title screen ── */
+.title { padding: 56px 0 40px; }
+.title-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 56px; align-items: center; }
+.title h1 { font: 700 clamp(56px, 8.5vw, 104px)/.9 var(--pixel); margin: 0 0 12px; color: var(--ink);
+  text-shadow: 5px 5px 0 var(--orange); letter-spacing: -.02em; }
+.title .tag { font: 400 clamp(18px, 2.2vw, 24px)/1.3 var(--pixel); color: var(--coin); margin: 26px 0 8px; }
+.title .tag2 { font-size: 21px; color: var(--dim); margin: 0 0 34px; }
+.screen { line-height: 0; padding: 0; }
 .screen canvas { width: 100%; height: auto; display: block; aspect-ratio: 192 / 108; image-rendering: pixelated; image-rendering: crisp-edges; }
-.screen-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 22px; font: italic 15px/1.3 var(--serif); color: var(--ink2); }
-.sound { font: 600 13px/1 var(--cond); letter-spacing: .14em; text-transform: uppercase; background: none; border: 1.5px solid var(--ink); color: var(--ink); padding: 7px 11px; cursor: pointer; }
-.sound[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.screen-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 26px; font-size: 16px; color: var(--dim); gap: 12px; }
+.sound { font: 400 13px/1 var(--pixel); background: var(--panel); color: var(--ink); border: none; box-shadow: 0 0 0 3px var(--edge); padding: 8px 12px; cursor: pointer; }
+.sound[aria-pressed="true"] { background: var(--ink); color: var(--light); }
 
-/* ── install box ── */
-.install { background: var(--ink); color: var(--paper); border-radius: 4px; padding: 8px; box-shadow: 8px 8px 0 var(--accent); }
-.tabs { display: flex; gap: 6px; padding: 4px 4px 10px; }
-.tabs button { flex: 1; font: 700 16px/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; background: transparent; color: #a79f8d; border: 1.5px solid #4a453c; border-radius: 3px; padding: 11px 10px; cursor: pointer; }
-.tabs button[aria-selected="true"] { background: var(--paper); color: var(--ink); border-color: var(--paper); }
-.cmd { display: flex; flex-direction: column; background: #2a2722; border-radius: 3px; }
-.cmd code { background: none; color: #fff; font-size: 15.5px; line-height: 1.5; padding: 18px 18px 16px; overflow-wrap: anywhere; border-radius: 0; }
-.cmd code::before { content: "$ "; color: var(--accent); }
+/* install = dialog box */
+.install { padding: 22px 22px 18px; background: var(--dark); color: var(--light); box-shadow: 0 -4px 0 0 var(--edge), 0 4px 0 0 var(--edge), -4px 0 0 0 var(--edge), 4px 0 0 0 var(--edge), 8px 12px 0 0 var(--coin); }
+.install .who { font: 400 14px/1 var(--pixel); color: #ffb37a; margin: 0 0 14px; }
+.tabs { display: flex; gap: 12px; margin-bottom: 16px; }
+.tabs button { flex: 1; font: 400 15px/1 var(--pixel); color: #a79f8d; background: transparent; border: none; box-shadow: 0 0 0 3px #4a453c; padding: 11px 8px; cursor: pointer; }
+.tabs button[aria-selected="true"] { color: var(--ink); background: var(--light); box-shadow: 0 0 0 3px var(--light); }
+.cmd { display: flex; flex-direction: column; gap: 14px; }
+.cmd code { display: block; background: var(--dark2); color: #fff; font-size: 15.5px; line-height: 1.5; padding: 16px 16px; overflow-wrap: anywhere; box-shadow: inset 0 0 0 2px #4a453c; }
+.cmd code::before { content: "$ "; color: var(--coin); }
 .cmd.win code::before { content: "> "; }
-.copy { font: 700 18px/1 var(--cond); letter-spacing: .16em; text-transform: uppercase; background: var(--accent); color: #fff; border: none; border-radius: 0 0 3px 3px; padding: 15px 22px; cursor: pointer; }
-.copy:hover { filter: brightness(1.08); }
-.copy.done { background: #2f8a3c; }
-.how { font-size: 15.5px; line-height: 1.45; color: #cfc6b2; padding: 12px 6px 6px; margin: 0; }
+.copy { width: 100%; }
+.how { font-size: 17px; color: var(--ldim); margin: 14px 0 0; }
 .how b { color: #fff; font-weight: 600; }
-.then { margin: 18px 0 0; font-size: 17px; color: var(--ink2); }
+.how::after { content: " ▼"; color: var(--coin); animation: caret 1s steps(2) infinite; font-size: 13px; }
+@keyframes caret { 50% { opacity: 0; } }
+.free { margin: 26px 0 0; font: 400 14px/1.4 var(--pixel); color: var(--dim); }
 
-/* ── steps ── */
-.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
-.step { background: var(--card); border: 2px solid var(--ink); padding: 30px 28px 32px; }
-.step .n { font: 700 64px/1 var(--cond); color: var(--accent); }
-.step h3 { font: 700 28px/1.1 var(--cond); text-transform: uppercase; margin: 10px 0 10px; }
-.step p { margin: 0; color: var(--ink2); font-size: 17.5px; }
-.pin { display: flex; gap: 8px; margin-top: 18px; }
-.pin canvas { width: 44px; height: 62px; image-rendering: pixelated; border: 2px solid var(--ink); background: var(--paper); }
+/* ground strip between stages */
+.ground { height: 40px; image-rendering: pixelated;
+  background:
+    linear-gradient(#5aa93c 0 8px, #3f7d2a 8px 12px, #6b4423 12px) top / 100% 100%,
+    #6b4423; position: relative; }
+.ground::after { content: ""; position: absolute; inset: 14px 0 0; background-image: radial-gradient(#4e301a 2px, transparent 2.5px); background-size: 23px 13px; opacity: .8; }
 
-/* ── modes ── */
-.pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
-.pad button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; background: var(--card); border: 2px solid var(--ink); padding: 24px 22px; cursor: pointer; color: var(--ink); font: inherit; transition: transform .08s; }
-.pad button:hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--ink); }
-.pad .t { font: 700 26px/1.05 var(--cond); text-transform: uppercase; }
-.pad .d { font-size: 16.5px; color: var(--ink2); margin-top: 8px; }
-.pad .bars { display: flex; gap: 3px; margin-bottom: 18px; }
-.pad .bars i { width: 10px; height: 22px; border: 1.5px solid var(--ink); }
-.pad .bars i.on { background: var(--ink); }
-.pad button[aria-pressed="true"] { background: var(--ink); color: var(--paper); box-shadow: 6px 6px 0 var(--accent); transform: none; }
-.pad button[aria-pressed="true"] .d { color: #d3c9b3; }
-.pad button[aria-pressed="true"] .bars i { border-color: var(--paper); }
-.pad button[aria-pressed="true"] .bars i.on { background: var(--accent); border-color: var(--accent); }
-.modecmd { margin: 34px 0 0; font-size: 18px; color: var(--ink2); }
+/* ── stages ── */
+.stage { padding: 96px 0 104px; }
+.stage-head { display: flex; align-items: center; gap: 18px; margin-bottom: 10px; flex-wrap: wrap; }
+.badge { font: 400 14px/1 var(--pixel); color: #fff; background: var(--coin); padding: 8px 10px; box-shadow: 0 0 0 3px var(--ink), 4px 4px 0 3px var(--ink); }
+h2 { font: 700 clamp(34px, 5vw, 56px)/1 var(--pixel); margin: 0; text-shadow: 3px 3px 0 var(--line); letter-spacing: -.01em; }
+.sub { font-size: 21px; color: var(--dim); margin: 14px 0 48px; max-width: 34em; }
+
+/* quests */
+.quests { display: grid; grid-template-columns: repeat(3, 1fr); gap: 34px; }
+.quest { padding: 28px 26px 30px; }
+.quest .q { display: flex; align-items: center; gap: 12px; font: 400 14px/1 var(--pixel); color: var(--coin); margin-bottom: 14px; }
+.quest .q i { width: 18px; height: 18px; box-shadow: 0 0 0 3px var(--ink); background: var(--paper); display: inline-block; }
+.quest h3 { font: 700 26px/1.1 var(--pixel); margin: 0 0 10px; }
+.quest p { margin: 0; color: var(--dim); font-size: 18px; }
+.quest .xp { margin-top: 18px; font: 400 13px/1 var(--pixel); color: var(--green); }
+.pin { display: flex; gap: 10px; margin-top: 18px; }
+.pin canvas { width: 46px; height: 64px; image-rendering: pixelated; background: var(--paper); box-shadow: 0 0 0 3px var(--ink); }
+
+/* character select */
+.pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 30px; }
+.pad button { display: flex; flex-direction: column; align-items: stretch; text-align: left; padding: 22px 20px 20px; cursor: pointer; color: var(--ink); font: inherit; border: none; transition: transform .08s steps(2); }
+.pad button:hover { transform: translateY(-4px); }
+.pad .t { font: 700 21px/1.1 var(--pixel); margin-bottom: 4px; }
+.pad .d { font-size: 16.5px; color: var(--dim); margin-bottom: 16px; min-height: 2.9em; }
+.pad .st { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 8px; font: 400 11px/1 var(--pixel); color: var(--dim); margin-top: 7px; }
+.pad .st span { height: 10px; background: var(--paper); box-shadow: 0 0 0 2px var(--ink); position: relative; }
+.pad .st span::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--v); background: var(--c, var(--green)); }
+.pad button[aria-pressed="true"] { background: var(--panel2); box-shadow: 0 -4px 0 0 var(--coin), 0 4px 0 0 var(--coin), -4px 0 0 0 var(--coin), 4px 0 0 0 var(--coin), 8px 12px 0 0 var(--shadow); }
+.pad button[aria-pressed="true"] .t::before { content: "▶ "; color: var(--coin); }
+.modecmd { margin: 40px 0 0; font-size: 19px; color: var(--dim); }
 
 /* feature slideshow */
-.slides { margin-top: 70px; background: var(--card); border: 2px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); }
-.slides .track { min-height: 190px; display: grid; }
-.slide { display: grid; grid-template-columns: auto 1fr; gap: 34px; align-items: center; padding: 34px 40px; animation: slidein .35s ease; }
-.slide h3 { font: 700 34px/1.05 var(--cond); text-transform: uppercase; margin: 0 0 8px; }
-.slide p { margin: 0 0 12px; color: var(--ink2); font-size: 18.5px; max-width: 36em; }
-.slide code { font-size: 15px; }
+.slides { margin-top: 80px; }
+.slides .track { min-height: 200px; display: grid; }
+.slide { display: grid; grid-template-columns: auto 1fr; gap: 34px; align-items: center; padding: 32px 36px; animation: slidein .3s steps(4); }
 .slide[hidden] { display: none; }
-.slide canvas { width: 132px; height: 132px; image-rendering: pixelated; image-rendering: crisp-edges; border: 2px solid var(--ink); }
-@keyframes slidein { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
-.slides .nav { display: flex; align-items: center; justify-content: space-between; border-top: 2px solid var(--ink); }
-.slides .arrow { background: none; border: none; font: 700 30px/1 var(--mono); padding: 8px 22px 12px; cursor: pointer; color: var(--ink); }
-.slides .arrow:hover { color: var(--accent); }
-.dots { display: flex; gap: 10px; }
-.dots button { width: 12px; height: 12px; padding: 0; border: 2px solid var(--ink); background: transparent; cursor: pointer; }
-.dots button[aria-current="true"] { background: var(--accent); border-color: var(--accent); }
-/* awake strip */
-.awake { margin-top: 70px; display: grid; grid-template-columns: auto 1fr; gap: 34px; align-items: center; background: var(--card); border: 2px solid var(--ink); padding: 34px 36px; }
-.awake .moon { width: 100px; height: 100px; image-rendering: pixelated; border: 2px solid var(--ink); }
-.awake h3 { font: 700 32px/1.05 var(--cond); text-transform: uppercase; margin: 0 0 8px; }
-.awake p { margin: 0; color: var(--ink2); font-size: 18px; }
+.slide canvas { width: 132px; height: 132px; image-rendering: pixelated; image-rendering: crisp-edges; box-shadow: 0 0 0 4px var(--ink); }
+.slide h3 { font: 700 28px/1.1 var(--pixel); margin: 0 0 10px; color: var(--coin); }
+.slide p { margin: 0 0 12px; color: var(--ink); font-size: 19px; max-width: 36em; }
+@keyframes slidein { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+.slides .nav { display: flex; align-items: center; justify-content: space-between; border-top: 4px solid var(--edge); }
+.slides .arrow { background: none; border: none; font: 700 22px/1 var(--pixel); padding: 12px 22px; cursor: pointer; color: var(--ink); }
+.slides .arrow:hover { color: var(--coin); }
+.dots { display: flex; gap: 12px; }
+.dots button { width: 14px; height: 14px; padding: 0; border: none; background: var(--paper); box-shadow: 0 0 0 3px var(--ink); cursor: pointer; }
+.dots button[aria-current="true"] { background: var(--coin); }
 
-/* ── calculator ── */
-.calc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); border: 2px solid var(--ink); background: var(--card); }
-.calc .in { padding: 34px 32px; border-right: 2px solid var(--ink); display: grid; gap: 20px; align-content: start; }
-.calc label { display: block; font: 700 14px/1.2 var(--cond); letter-spacing: .14em; text-transform: uppercase; margin-bottom: 7px; }
-.calc select, .calc input { width: 100%; font: 500 17px/1.2 var(--mono); color: var(--ink); background: var(--paper); border: 1.5px solid var(--ink); border-radius: 0; padding: 12px; appearance: none; -webkit-appearance: none; }
-.calc select { background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%); background-position: calc(100% - 18px) 55%, calc(100% - 12px) 55%; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 34px; }
-.calc .check { display: flex; gap: 10px; align-items: flex-start; font: 16px/1.35 var(--serif); letter-spacing: 0; text-transform: none; cursor: pointer; margin: 0; }
-.calc .check input { width: 20px; height: 20px; margin: 1px 0 0; padding: 0; accent-color: var(--ink); appearance: auto; -webkit-appearance: checkbox; flex: none; }
-.calc .check small { color: var(--ink2); font-size: 14px; }
+/* stats screen (calculator) */
+.calc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 40px; }
+.calc .in { padding: 30px 28px; display: grid; gap: 20px; align-content: start; }
+.calc .out { padding: 30px 28px; display: flex; flex-direction: column; }
+.calc label { display: block; font: 400 13px/1.2 var(--pixel); color: var(--coin); margin-bottom: 8px; }
+.calc select, .calc input { width: 100%; font: 500 17px/1.2 var(--mono); color: var(--ink); background: var(--paper); border: none; box-shadow: inset 0 0 0 3px var(--ink); border-radius: 0; padding: 12px; appearance: none; -webkit-appearance: none; }
+.calc select:focus, .calc input:focus { outline: none; box-shadow: inset 0 0 0 3px var(--coin); }
+.calc select { background-image: linear-gradient(45deg, transparent 50%, var(--coin) 50%), linear-gradient(135deg, var(--coin) 50%, transparent 50%); background-position: calc(100% - 18px) 55%, calc(100% - 12px) 55%; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 34px; }
 .calc .two { display: grid; grid-template-columns: 1fr 120px; gap: 12px; }
-.calc .out { padding: 34px 32px; display: flex; flex-direction: column; }
-.ticker { background: var(--ink); color: var(--paper); padding: 20px 22px 18px; margin-bottom: 22px; box-shadow: 5px 5px 0 var(--accent); }
-.ticker .tl { display: block; font: 700 13px/1.2 var(--cond); letter-spacing: .16em; text-transform: uppercase; color: #a79f8d; margin-bottom: 8px; }
-.ticker b { font: 600 clamp(26px, 3.6vw, 40px)/1 var(--mono); color: #ffb37a; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-.ticker .unit { font: 700 20px/1 var(--cond); letter-spacing: .1em; margin-left: 10px; color: var(--accent); }
-.ticker .tsub { font: 14px/1.3 var(--mono); color: #cfc6b2; margin-top: 8px; }
-.rates { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 24px; }
-.rates div + div { border-left: 1px solid var(--line); padding-left: 16px; }
+.calc .check { display: flex; gap: 12px; align-items: flex-start; font: 17px/1.35 var(--body); color: var(--ink); cursor: pointer; margin: 0; }
+.calc .check input { width: 22px; height: 22px; margin: 1px 0 0; padding: 0; accent-color: var(--coin); appearance: auto; -webkit-appearance: checkbox; flex: none; box-shadow: none; }
+.calc .check small { color: var(--dim); font-size: 15px; }
+.ticker { background: var(--dark); color: var(--light); padding: 18px 20px 16px; margin-bottom: 24px; box-shadow: 5px 5px 0 0 var(--coin); }
+.ticker .tl { display: block; font: 400 12px/1.2 var(--pixel); color: #a79f8d; margin-bottom: 10px; }
+.ticker b { font: 600 clamp(24px, 3.2vw, 36px)/1 var(--mono); color: var(--coin); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: #ffb37a; }
+.ticker .unit { font: 400 18px/1 var(--pixel); margin-left: 10px; color: var(--orange); }
+.ticker .tsub { font: 14px/1.3 var(--mono); color: var(--ldim); margin-top: 8px; }
+.rates, .nums { display: grid; grid-template-columns: repeat(3, 1fr); }
+.rates { margin-bottom: 22px; }
+.rates div + div, .nums div + div { box-shadow: -3px 0 0 0 var(--line); padding-left: 16px; }
 .rates b { display: block; font: 600 17px/1.2 var(--mono); }
-.rates span { font: 700 12.5px/1.3 var(--cond); letter-spacing: .14em; text-transform: uppercase; color: var(--ink2); }
-.nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border-bottom: 2px solid var(--ink); padding-bottom: 26px; }
-.nums div + div { border-left: 1px solid var(--line); padding-left: 18px; }
-.nums b { display: block; font: 700 clamp(28px, 3.4vw, 40px)/1 var(--cond); }
-.nums span { font: 700 13px/1.3 var(--cond); letter-spacing: .14em; text-transform: uppercase; color: var(--ink2); }
-.small { font: 14px/1.5 var(--mono); color: var(--ink2); margin: 18px 0 0; }
-.verdict { margin: 22px 0 0; padding: 18px 20px; font-size: 18px; line-height: 1.45; border: 2px solid var(--ink); }
-.verdict.loss { background: var(--ink); color: var(--paper); }
-.verdict.gain { box-shadow: 5px 5px 0 var(--accent); }
-.status { font: 13px/1.4 var(--mono); color: var(--ink2); margin: auto 0 0; padding-top: 18px; }
-.status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #a79f8d; margin-right: 6px; vertical-align: 1px; }
-.status.live .dot { background: #2f8a3c; }
+.rates span, .nums span { font: 400 11px/1.4 var(--pixel); color: var(--dim); }
+.nums { padding-bottom: 22px; border-bottom: 4px dashed var(--line); }
+.nums b { display: block; font: 600 clamp(19px, 2.3vw, 27px)/1.15 var(--mono); letter-spacing: -.03em; white-space: nowrap; }
+.small { font: 14px/1.5 var(--mono); color: var(--dim); margin: 16px 0 0; }
+.verdict { margin: 20px 0 0; padding: 16px 18px; font-size: 18px; line-height: 1.45; background: var(--paper); box-shadow: inset 0 0 0 3px var(--green); }
+.verdict.loss { box-shadow: inset 0 0 0 3px var(--red); }
+.verdict b { color: var(--coin); }
+.status { font: 13px/1.4 var(--mono); color: var(--dim); margin: auto 0 0; padding-top: 16px; }
+.status .dot { display: inline-block; width: 8px; height: 8px; background: #a79f8d; margin-right: 6px; vertical-align: 1px; }
+.status.live .dot { background: var(--green); }
 
-/* ── screenshots ── */
-.shots { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 30px; align-items: start; }
-.shots img { width: 100%; height: auto; display: block; border: 2px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); }
-.shots figure { margin: 0; }
-.shots figcaption { font: italic 16px/1.4 var(--serif); color: var(--ink2); margin-top: 16px; }
+/* screenshots */
+.shots { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 44px; align-items: start; }
+.shots figure { margin: 0; padding: 10px; }
+.shots img { width: 100%; height: auto; display: block; }
+.shots figcaption { font: 400 13px/1.4 var(--pixel); color: var(--dim); margin: 14px 4px 4px; }
 
-/* ── help ── */
-.faq { border-top: 2px solid var(--ink); }
-.faq details { border-bottom: 1px solid var(--line); }
-.faq summary { cursor: pointer; list-style: none; padding: 22px 44px 22px 0; font: 600 21px/1.3 var(--serif); position: relative; }
+/* help dialog */
+.faq { padding: 8px 28px; }
+.faq details { border-bottom: 3px dashed var(--line); }
+.faq details:last-child { border-bottom: none; }
+.faq summary { cursor: pointer; list-style: none; padding: 20px 40px 20px 26px; font: 500 21px/1.3 var(--body); position: relative; }
 .faq summary::-webkit-details-marker { display: none; }
-.faq summary::after { content: "+"; position: absolute; right: 6px; top: 16px; font: 500 32px/1 var(--mono); color: var(--accent); }
-.faq details[open] summary::after { content: "−"; }
-.faq .a { padding: 0 0 24px; color: var(--ink2); font-size: 18px; max-width: 42em; }
+.faq summary::before { content: "▶"; position: absolute; left: 0; top: 24px; font-size: 13px; color: var(--coin); transition: transform .1s steps(2); }
+.faq details[open] summary::before { transform: rotate(90deg); }
+.faq summary:hover { color: var(--coin); }
+.faq .a { padding: 0 0 22px 26px; color: var(--dim); font-size: 18.5px; max-width: 44em; }
 .faq .a p { margin: 0 0 .7em; }
+.faq .a b { color: var(--ink); }
+.cmds summary { font: 700 20px/1.3 var(--pixel); color: var(--coin); }
+.cmds summary small { font: 400 16px/1 var(--body); color: var(--dim); margin-left: 10px; }
+.cmds ul { list-style: none; margin: 0 0 24px; padding: 0; }
+.cmds li { display: grid; grid-template-columns: minmax(0, 250px) minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 10px 0 10px 26px; }
+.cmds li + li { border-top: 2px solid var(--line); }
+.cmds li code { background: none; padding: 0; font-weight: 600; font-size: 15.5px; color: var(--ink); }
+.cmds li span { color: var(--dim); font-size: 17px; }
+.mini { font: 400 12px/1 var(--pixel); background: var(--ink); color: var(--light); border: none; padding: 8px 10px; cursor: pointer; min-width: 74px; box-shadow: inset -3px -3px 0 0 #000; }
+.mini:active { transform: translateY(2px); }
+.mini.done { background: var(--green); box-shadow: inset -3px -3px 0 0 #1f5e29; }
 
-.cmds summary { font-family: var(--cond); font-weight: 700; font-size: 24px; letter-spacing: .06em; text-transform: uppercase; }
-.cmds summary small { font: italic 16px/1 var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink2); margin-left: 10px; }
-.cmds ul { list-style: none; margin: 0 0 26px; padding: 0; border: 2px solid var(--ink); background: var(--card); }
-.cmds li { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-.cmds li:last-child { border-bottom: none; }
-.cmds li code { background: none; padding: 0; font-weight: 600; font-size: 15.5px; }
-.cmds li span { color: var(--ink2); font-size: 16.5px; }
-.mini { font: 700 13px/1 var(--cond); letter-spacing: .14em; text-transform: uppercase; background: var(--ink); color: var(--paper); border: none; padding: 8px 12px; cursor: pointer; min-width: 74px; }
-.mini.done { background: #2f8a3c; }
-
-/* ── final CTA + footer ── */
+/* final stage */
 .cta { text-align: center; }
+.cta h2 { margin-bottom: 18px; }
+.cta .sub { margin: 0 auto 50px; }
 .cta .install { max-width: 680px; margin: 0 auto; text-align: left; }
-.cta h2 { margin-bottom: 36px; }
-footer { background: var(--ink); color: #cfc6b2; padding: 46px 0; font-size: 15px; }
+.cta .install .cmd + .how { margin-bottom: 22px; }
+footer { background: var(--dark); color: var(--ldim); padding: 40px 0 44px; font-size: 16px; border-top: 4px solid var(--edge); }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 18px 40px; justify-content: space-between; align-items: center; }
-footer .m { font: 400 24px/1 var(--pixel); color: var(--paper); }
-footer a { color: var(--paper); }
+footer .m { font: 700 20px/1 var(--pixel); color: #ffb37a; }
 footer p { margin: 0; max-width: 46em; }
 
+@media (max-width: 960px) {
+  .hud nav, .hud .bar { display: none; }
+  .hud .stat.pcs { display: none; }
+  .hud .wrap { justify-content: space-between; }
+}
 @media (max-width: 900px) {
   body { font-size: 18px; }
   .wrap { padding: 0 20px; }
-  section { padding: 76px 0; }
-  .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 44px; }
-  .steps { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-  .pad { grid-template-columns: 1fr 1fr; gap: 12px; }
-  .calc { grid-template-columns: minmax(0, 1fr); }
-  .calc .in { border-right: none; border-bottom: 2px solid var(--ink); }
-  .shots { grid-template-columns: minmax(0, 1fr); }
-  .shots figure + figure { max-width: 320px; }
-  .awake { grid-template-columns: minmax(0, 1fr); padding: 26px 24px; gap: 16px; }
-  .slide { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 26px 22px; }
-  .slide h3 { font-size: 28px; }
+  .stage { padding: 70px 0 78px; }
+  .title-grid, .quests, .calc, .shots { grid-template-columns: minmax(0, 1fr); }
+  .title-grid { gap: 48px; }
+  .quests, .calc { gap: 34px; }
+  .pad { grid-template-columns: 1fr 1fr; gap: 22px; }
+  .shots figure + figure { max-width: 340px; }
+  .slide { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 26px 22px; }
   .slide canvas { width: 88px; height: 88px; }
-  .slides .track { min-height: 330px; }
-  .bar { display: none; }
-  .cmds li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .slides .track { min-height: 340px; }
+  .cmds li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding-left: 0; }
   .cmds li span { grid-column: 1; grid-row: 2; font-size: 15px; }
   .cmds li .mini { grid-column: 2; grid-row: 1 / 3; }
   .cmds summary small { display: block; margin: 6px 0 0; }
 }
 @media (max-width: 520px) {
-  .hero { padding-top: 16px; }
-  .cmd code { font-size: 14px; padding: 16px 14px; }
-  .pad button { padding: 18px 16px; }
-  .pad .t { font-size: 21px; }
-  .nums div + div, .rates div + div { padding-left: 10px; }
+  .title { padding-top: 34px; }
+  .hud .stat.stg { display: none; }
+  .hud .wrap { gap: 12px; }
+  .pad { gap: 18px; }
+  .pad button { padding: 16px 14px; }
+  .pad .t { font-size: 16px; }
+  .pad .d { font-size: 15px; }
+  .pad .st { grid-template-columns: 52px 1fr; font-size: 10px; }
+  .calc .in, .calc .out { padding: 24px 18px; }
+  .rates div + div, .nums div + div { padding-left: 10px; }
   .rates b { font-size: 14px; }
-  .ticker b { font-size: 24px; }
-  .calc .in, .calc .out { padding: 24px 20px; }
-  .sub { font-size: 19px; margin-bottom: 34px; }
+  .nums b { font-size: 16px; }
+  .faq { padding: 4px 16px; }
+  .install { padding: 18px 16px 16px; }
+  .cmd code { font-size: 14px; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .pad button { transition: none; } .slide { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; } .how::after { animation: none; }
+  .pad button, .slide { transition: none; animation: none; }
+}
 </style>
 </head>
 <body>
 
-<div class="wrap bar">
-  <a class="mark" href="#">MON<span>MINE</span></a>
-  <nav><a href="#how">How it works</a><a href="#modes">Modes</a><a href="#cost">Cost</a><a href="#commands">Commands</a><a href="#help">Help</a></nav>
+<div class="hud">
+  <div class="wrap">
+    <a class="logo" href="#top">MON<span>MINE</span></a>
+    <span class="stat stg" id="hud-stage">STAGE 0 · TITLE</span>
+    <span class="stat pcs">PCS <b class="g" id="hud-pcs">0/6</b></span>
+    <span class="stat">MINED <b id="hud-xmr">0.00000000</b></span>
+    <div class="bar" aria-hidden="true"><i id="hud-bar"></i></div>
+    <nav><a href="#how">Quests</a><a href="#modes">Modes</a><a href="#cost">Stats</a><a href="#help">Help</a></nav>
+  </div>
 </div>
 
-<!-- ═══ HERO: the command, right away ═════════════════════════════════ -->
-<header class="hero">
-  <div class="wrap hero-grid">
+<!-- ═══ TITLE SCREEN ══════════════════════════════════════════════════ -->
+<header class="title" id="top">
+  <div class="wrap title-grid">
     <div>
-      <h1>MON<span>MINE</span></h1>
+      <h1>MON<br>MINE</h1>
       <p class="tag">All your PCs. One Monero wallet.</p>
-      <p class="tag2">Install on every computer you own. They mine together.</p>
-      <div class="install" id="get">
+      <p class="tag2">Install it on every computer you own. They dig together.</p>
+      <div class="install px" id="get">
+        <p class="who">► PLAYER 1: INSTALL</p>
         <div class="tabs" role="tablist" aria-label="Your computer">
           <button id="t-unix" role="tab" aria-selected="true" aria-controls="p-unix" type="button">Mac / Linux</button>
           <button id="t-win" role="tab" aria-selected="false" aria-controls="p-win" type="button">Windows</button>
@@ -252,56 +300,60 @@ footer p { margin: 0; max-width: 46em; }
           <p class="how">Right-click <b>Start</b> → <b>Terminal (Admin)</b>, paste, press <b>Enter</b>.</p>
         </div>
       </div>
-      <p class="then">Free and open source · Mac, Windows, Linux</p>
+      <p class="free">FREE · OPEN SOURCE · MAC · WINDOWS · LINUX</p>
     </div>
     <div>
-      <div class="screen"><canvas id="scene" width="192" height="108" role="img" aria-label="Pixel animation: a miner walks in for every PC and digs at a giant potato; coins fly into a counter."></canvas></div>
+      <div class="screen px"><canvas id="scene" width="192" height="108" role="img" aria-label="Pixel animation: a miner walks in for every PC and digs at a giant potato; coins fly into a counter."></canvas></div>
       <div class="screen-foot"><span>Every PC you add joins the dig. (Demo coins.)</span><button class="sound" id="sound" aria-pressed="false" type="button">Sound off</button></div>
     </div>
   </div>
 </header>
+<div class="ground" aria-hidden="true"></div>
 
 <main>
-<!-- ═══ HOW IT WORKS ══════════════════════════════════════════════════ -->
-<section id="how">
+<!-- ═══ STAGE 1: QUESTS ════════════════════════════════════════════════ -->
+<section class="stage" id="how" data-stage="1 · QUESTS">
   <div class="wrap">
-    <p class="kicker">How it works</p>
-    <h2>Three steps</h2>
-    <p class="sub">About two minutes per computer.</p>
-    <div class="steps">
-      <div class="step"><div class="n">1</div><h3>Install</h3><p>Run the command above on your first PC. Paste your Monero wallet address.</p></div>
-      <div class="step"><div class="n">2</div><h3>Get a PIN</h3><p>That PC becomes the hub and shows a PIN.</p><div class="pin" id="pin" aria-label="Example PIN 4827"></div></div>
-      <div class="step"><div class="n">3</div><h3>Add PCs</h3><p>Install on your other PCs and type the PIN. Done — they mine by themselves, even after a restart.</p></div>
+    <div class="stage-head"><span class="badge">STAGE 1</span><h2>Quest log</h2></div>
+    <p class="sub">Three quests. About two minutes per computer.</p>
+    <div class="quests">
+      <div class="quest px"><div class="q"><i></i>QUEST 1</div><h3>Install</h3><p>Run the command above on your first PC. Paste your Monero wallet address.</p><div class="xp">+1 HUB</div></div>
+      <div class="quest px"><div class="q"><i></i>QUEST 2</div><h3>Get a PIN</h3><p>That PC becomes the hub and shows a PIN.</p><div class="pin" id="pin" aria-label="Example PIN 4827"></div></div>
+      <div class="quest px"><div class="q"><i></i>QUEST 3</div><h3>Add PCs</h3><p>Install on your other PCs and type the PIN. They mine by themselves, even after a restart.</p><div class="xp">+1 MINER PER PC</div></div>
     </div>
   </div>
 </section>
+<div class="ground" aria-hidden="true"></div>
 
-<!-- ═══ MODES ══════════════════════════════════════════════════════════ -->
-<section id="modes">
+<!-- ═══ STAGE 2: MODES ═════════════════════════════════════════════════ -->
+<section class="stage" id="modes" data-stage="2 · MODES">
   <div class="wrap">
-    <p class="kicker">Modes</p>
-    <h2>Pick how hard they work</h2>
-    <p class="sub">Tap one — the miners up top follow along.</p>
+    <div class="stage-head"><span class="badge">STAGE 2</span><h2>Choose your mode</h2></div>
+    <p class="sub">Pick one. The miners on the title screen follow along.</p>
     <div class="pad" role="group" aria-label="Mining mode">
-      <button type="button" data-mode="full" aria-pressed="true"><span class="bars"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><span class="t">Full speed</span><span class="d">For PCs that only mine</span></button>
-      <button type="button" data-mode="balanced" aria-pressed="false"><span class="bars"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><span class="t">Balanced</span><span class="d">Mine and still use the PC</span></button>
-      <button type="button" data-mode="eco" aria-pressed="false"><span class="bars"><i class="on"></i><i class="on"></i><i></i><i></i></span><span class="t">Eco</span><span class="d">Cool, quiet, less power</span></button>
-      <button type="button" data-mode="night" aria-pressed="false"><span class="bars"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><span class="t">Night</span><span class="d">Eco by day, full at night</span></button>
+      <button class="px" type="button" data-mode="full" aria-pressed="true"><span class="t">Full speed</span><span class="d">For PCs that only mine</span>
+        <span class="st">SPEED<span style="--v:100%"></span></span><span class="st">QUIET<span style="--v:20%;--c:var(--blue)"></span></span><span class="st">POWER<span style="--v:100%;--c:var(--red)"></span></span></button>
+      <button class="px" type="button" data-mode="balanced" aria-pressed="false"><span class="t">Balanced</span><span class="d">Mine and still use the PC</span>
+        <span class="st">SPEED<span style="--v:75%"></span></span><span class="st">QUIET<span style="--v:55%;--c:var(--blue)"></span></span><span class="st">POWER<span style="--v:75%;--c:var(--red)"></span></span></button>
+      <button class="px" type="button" data-mode="eco" aria-pressed="false"><span class="t">Eco</span><span class="d">Cool, quiet, less power</span>
+        <span class="st">SPEED<span style="--v:50%"></span></span><span class="st">QUIET<span style="--v:90%;--c:var(--blue)"></span></span><span class="st">POWER<span style="--v:50%;--c:var(--red)"></span></span></button>
+      <button class="px" type="button" data-mode="night" aria-pressed="false"><span class="t">Night</span><span class="d">Eco by day, full at night</span>
+        <span class="st">SPEED<span style="--v:70%"></span></span><span class="st">QUIET<span style="--v:70%;--c:var(--blue)"></span></span><span class="st">POWER<span style="--v:70%;--c:var(--red)"></span></span></button>
     </div>
     <p class="modecmd">Change it anytime: <code>monmine mode eco</code> — or from your phone.</p>
     <div class="slides" id="slides" aria-roledescription="carousel" aria-label="More features">
       <div class="track">
-        <div class="slide" aria-roledescription="slide" aria-label="1 of 6"><canvas class="moon" data-art="night" width="22" height="22" aria-hidden="true"></canvas>
+        <div class="slide px" aria-roledescription="slide" aria-label="1 of 6"><canvas class="moon" data-art="night" width="22" height="22" aria-hidden="true"></canvas>
           <div><h3>Never miss a minute</h3><p>Set <b>Stay awake → Until switched off</b> and a PC never sleeps — not even a laptop with the lid closed.</p><code>monmine awake always</code></div></div>
-        <div class="slide" aria-roledescription="slide" aria-label="2 of 6" hidden><canvas class="moon" data-art="coin" width="22" height="22" aria-hidden="true"></canvas>
+        <div class="slide px" aria-roledescription="slide" aria-label="2 of 6" hidden><canvas class="moon" data-art="coin" width="22" height="22" aria-hidden="true"></canvas>
           <div><h3>Watch it add up</h3><p>A live counter shows how much Monero your PCs have mined, ticking every second.</p><code>monmine dashboard</code></div></div>
-        <div class="slide" aria-roledescription="slide" aria-label="3 of 6" hidden><canvas class="moon" data-art="bolt" width="22" height="22" aria-hidden="true"></canvas>
+        <div class="slide px" aria-roledescription="slide" aria-label="3 of 6" hidden><canvas class="moon" data-art="bolt" width="22" height="22" aria-hidden="true"></canvas>
           <div><h3>Know the cost</h3><p>Watts, kWh and money per PC — and whether mining pays for its electricity.</p><code>monmine power</code></div></div>
-        <div class="slide" aria-roledescription="slide" aria-label="4 of 6" hidden><canvas class="moon" data-art="phone" width="22" height="22" aria-hidden="true"></canvas>
+        <div class="slide px" aria-roledescription="slide" aria-label="4 of 6" hidden><canvas class="moon" data-art="phone" width="22" height="22" aria-hidden="true"></canvas>
           <div><h3>Control it from your phone</h3><p>Open the hub's address on your Wi-Fi: start, stop, change modes and settings.</p><code>monmine code</code></div></div>
-        <div class="slide" aria-roledescription="slide" aria-label="5 of 6" hidden><canvas class="moon" data-art="update" width="22" height="22" aria-hidden="true"></canvas>
+        <div class="slide px" aria-roledescription="slide" aria-label="5 of 6" hidden><canvas class="moon" data-art="update" width="22" height="22" aria-hidden="true"></canvas>
           <div><h3>Updates itself</h3><p>Every PC gets new versions by itself and keeps mining. Nothing to download again.</p><code>monmine update</code></div></div>
-        <div class="slide" aria-roledescription="slide" aria-label="6 of 6" hidden><canvas class="moon" data-art="laptop" width="22" height="22" aria-hidden="true"></canvas>
+        <div class="slide px" aria-roledescription="slide" aria-label="6 of 6" hidden><canvas class="moon" data-art="laptop" width="22" height="22" aria-hidden="true"></canvas>
           <div><h3>Laptops stay cool</h3><p>Laptops mine gently in Eco and rest on battery, unless you tell them otherwise.</p><code>monmine mode eco</code></div></div>
       </div>
       <div class="nav">
@@ -312,15 +364,15 @@ footer p { margin: 0; max-width: 46em; }
     </div>
   </div>
 </section>
+<div class="ground" aria-hidden="true"></div>
 
-<!-- ═══ COST ═══════════════════════════════════════════════════════════ -->
-<section id="cost">
+<!-- ═══ STAGE 3: STATS ═════════════════════════════════════════════════ -->
+<section class="stage" id="cost" data-stage="3 · STATS">
   <div class="wrap">
-    <p class="kicker">Electricity</p>
-    <h2>Is it worth it?</h2>
+    <div class="stage-head"><span class="badge">STAGE 3</span><h2>Is it worth it?</h2></div>
     <p class="sub">Pick your PC and your electricity price.</p>
     <div class="calc">
-      <div class="in">
+      <div class="in px">
         <div><label for="k-pc">Computer</label><select id="k-pc"></select></div>
         <div><label for="k-mode">Mode</label>
           <select id="k-mode"><option value="full">Full speed</option><option value="balanced">Balanced</option><option value="eco">Eco</option><option value="night">Night</option></select></div>
@@ -336,9 +388,9 @@ footer p { margin: 0; max-width: 46em; }
         <div><label for="k-n">How many PCs like this</label><input id="k-n" type="number" min="1" max="99" step="1" value="1" inputmode="numeric"></div>
         <label class="check"><input id="k-on" type="checkbox"> <span>The PC is on anyway <small>(only count the extra power mining adds)</small></span></label>
       </div>
-      <div class="out">
+      <div class="out px">
         <div class="ticker" aria-live="off">
-          <span class="tl">Mined while you're on this page</span>
+          <span class="tl">★ MINED WHILE YOU'RE ON THIS PAGE</span>
           <b id="tick-xmr">0.000000000000</b><span class="unit">XMR</span>
           <div class="tsub" id="tick-sub">≈ 0</div>
         </div>
@@ -359,27 +411,27 @@ footer p { margin: 0; max-width: 46em; }
     </div>
   </div>
 </section>
+<div class="ground" aria-hidden="true"></div>
 
-<!-- ═══ SCREENSHOTS ════════════════════════════════════════════════════ -->
-<section id="see">
+<!-- ═══ STAGE 4: DASHBOARD ═════════════════════════════════════════════ -->
+<section class="stage" id="see" data-stage="4 · DASHBOARD">
   <div class="wrap">
-    <p class="kicker">Dashboard</p>
-    <h2>Watch them dig</h2>
+    <div class="stage-head"><span class="badge">STAGE 4</span><h2>Watch them dig</h2></div>
     <p class="sub">In the terminal, or on your phone.</p>
     <div class="shots">
-      <figure><img src="img/terminal-dashboard.png" alt="Terminal dashboard: miners dig at a potato; hashrate, power, cost and earnings per day; a table of PCs." width="2006" height="1016" loading="lazy"><figcaption>Type <code>monmine</code> → Dashboard</figcaption></figure>
-      <figure><img src="img/web-dashboard.png" alt="Web dashboard on the hub with every PC, its mode and stay-awake setting." width="2600" height="2926" loading="lazy"><figcaption>Open the hub's address on your phone</figcaption></figure>
+      <figure class="px"><img src="img/terminal-dashboard.png" alt="Terminal dashboard: miners dig at a potato; a live mined counter, hashrate, power, cost and earnings; a table of PCs." width="2006" height="1016" loading="lazy"><figcaption>► Type monmine → Dashboard</figcaption></figure>
+      <figure class="px"><img src="img/web-dashboard.png" alt="Web dashboard on the hub with the mined counter and every PC, its mode and stay-awake setting." width="2600" height="2926" loading="lazy"><figcaption>► Open the hub's address on your phone</figcaption></figure>
     </div>
   </div>
 </section>
+<div class="ground" aria-hidden="true"></div>
 
-<!-- ═══ HELP ═══════════════════════════════════════════════════════════ -->
-<section id="help">
+<!-- ═══ STAGE 5: HELP ══════════════════════════════════════════════════ -->
+<section class="stage" id="help" data-stage="5 · HELP">
   <div class="wrap">
-    <p class="kicker">Help</p>
-    <h2>Questions</h2>
+    <div class="stage-head"><span class="badge">STAGE 5</span><h2>Help</h2></div>
     <p class="sub">Stuck? Type <code>monmine doctor</code> — it finds the problem and tells you the fix.</p>
-    <div class="faq">
+    <div class="faq px">
       <details><summary>I don't have a Monero wallet</summary><div class="a"><p>Install <b>Cake Wallet</b> (or the official Monero app) on your phone and create a wallet. Copy the address — it starts with a 4. The setup walks you through it.</p></div></details>
       <details><summary>Windows Security says “Trojan”</summary><div class="a"><p>It says that about every Monero miner. If you installed MONMINE yourself: <b>Windows Security → Protection history</b> → the item → <b>Actions → Allow on device</b>. Then run <code>monmine</code> again.</p></div></details>
       <details><summary>A PC can't find the group</summary><div class="a"><p>It must be on the same Wi-Fi as the hub. On a Mac, allow <b>Terminal</b> under <b>System Settings → Privacy &amp; Security → Local Network</b>.</p></div></details>
@@ -406,16 +458,18 @@ footer p { margin: 0; max-width: 46em; }
     </div>
   </div>
 </section>
+<div class="ground" aria-hidden="true"></div>
 
-<!-- ═══ CTA ═══════════════════════════════════════════════════════════ -->
-<section class="cta">
+<!-- ═══ FINAL STAGE ═══════════════════════════════════════════════════ -->
+<section class="stage cta" id="start" data-stage="★ START">
   <div class="wrap">
-    <h2>Start mining</h2>
-    <div class="install">
+    <h2>Ready, player one?</h2>
+    <p class="sub">Copy, paste, and your first miner walks in.</p>
+    <div class="install px">
+      <p class="who">► MAC / LINUX — IN TERMINAL</p>
       <div class="cmd"><code id="c2-unix">curl -fsSL https://monmine.vercel.app/install.sh | bash</code><button class="copy" data-copy="c2-unix" type="button">Copy command</button></div>
-      <p class="how" style="padding-bottom:18px"><b>Mac / Linux</b> — in Terminal</p>
+      <p class="who" style="margin-top:28px">► WINDOWS — IN TERMINAL (ADMIN)</p>
       <div class="cmd win"><code id="c2-win">irm https://monmine.vercel.app/install.ps1 | iex</code><button class="copy" data-copy="c2-win" type="button">Copy command</button></div>
-      <p class="how"><b>Windows</b> — in Terminal (Admin)</p>
     </div>
   </div>
 </section>
@@ -423,8 +477,8 @@ footer p { margin: 0; max-width: 46em; }
 
 <footer>
   <div class="wrap">
-    <span class="m">MONMINE</span>
-    <p>Version <span id="ver">3.4</span> · <a href="https://github.com/ArhaanDev24/MONMINE">GitHub</a> · Only use computers you own. Mining uses electricity and may earn less than it costs.</p>
+    <span class="m">THANKS FOR PLAYING</span>
+    <p>MONMINE <span id="ver">3.5</span> · <a href="https://github.com/ArhaanDev24/MONMINE">GitHub</a> · Only use computers you own. Mining uses electricity and may earn less than it costs.</p>
   </div>
 </footer>
 
@@ -593,6 +647,7 @@ const hills = Array.from({ length: W }, (_, x) => Math.round(70 + 6 * Math.sin(x
 const hills2 = Array.from({ length: W }, (_, x) => Math.round(80 + 4 * Math.sin(x / 11 + 2) + 2 * Math.sin(x / 5)));
 
 let miners = [], parts = [], coins = [], banner = null, tick = 0, xmr = 0, payoutFlash = 0, phase = 0;
+window.scenePCs = () => miners.length;
 function slotX(i) { const ring = Math.floor(i / 2); return i % 2 === 0 ? PX - (ring + 1) * (MW + 2) + 3 : PX + PW + ring * (MW + 2) - 3; }
 function addMiner() {
   const i = miners.length; if (i >= 6) return;
@@ -838,6 +893,29 @@ getJSON("https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/version.json
   if (!v || !v.version) return;
   $("ver").textContent = v.version;
 }).catch(() => {});
+})();
+</script>
+<script>
+// HUD: stage name, PCs, mined coins, progress bar
+(function () {
+  const st = document.getElementById("hud-stage"), bar = document.getElementById("hud-bar"),
+        pcs = document.getElementById("hud-pcs"), xmr = document.getElementById("hud-xmr"),
+        links = document.querySelectorAll(".hud nav a");
+  const secs = [...document.querySelectorAll("[data-stage]")];
+  function upd() {
+    const y = scrollY + innerHeight * 0.4; let cur = null;
+    for (const s of secs) if (s.offsetTop <= y) cur = s;
+    st.textContent = "STAGE " + (cur ? cur.dataset.stage : "0 · TITLE");
+    links.forEach(a => a.classList.toggle("on", !!cur && a.getAttribute("href") === "#" + cur.id));
+    const max = document.documentElement.scrollHeight - innerHeight;
+    bar.style.width = (max > 0 ? Math.min(100, scrollY / max * 100) : 0) + "%";
+  }
+  addEventListener("scroll", upd, { passive: true }); addEventListener("resize", upd); upd();
+  setInterval(() => {
+    if (window.scenePCs) pcs.textContent = scenePCs() + "/6";
+    const v = parseFloat(document.getElementById("tick-xmr").textContent) || 0;
+    xmr.textContent = v.toFixed(10);
+  }, 250);
 })();
 </script>
 </body>
