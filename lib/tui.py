@@ -145,6 +145,15 @@ class RawInput:
             import termios
             termios.tcsetattr(self.fd, termios.TCSADRAIN, self.old)
 
+    def normal(self):
+        """Back to line input (typing shows) until resume(), e.g. for a question."""
+        self.__exit__()
+
+    def resume(self):
+        if self.old is not None:
+            import tty
+            tty.setcbreak(self.fd)
+
 
 def getkey(valid=None):
     with RawInput() as r:
@@ -498,7 +507,7 @@ def wizard_new(laptop):
 def wizard_join(laptop, hub=None):
     cfg = mm.load()
     if hub:
-        addrs, port, gname = list(hub.get("addrs") or [hub["addr"]]), hub["port"], hub["name"]
+        addrs, port = list(hub.get("addrs") or [hub["addr"]]), hub["port"]
         if hub.get("host") and not any(a.endswith(".local") for a in addrs) and not hub["host"].endswith(".local"):
             addrs.append(hub["host"] + ".local")
         addr = " ".join(addrs)
@@ -533,12 +542,11 @@ def wizard_join(laptop, hub=None):
                      "On the hub, 'monmine doctor' checks its firewall.")
                 if not confirm("Try another address?"):
                     return False
-        gname = None
     section("%s. Enter the group PIN" % ("2" if hub else "3"))
     note("The 4-digit PIN is shown on the hub PC under “Add another PC”.")
     while True:
         pin = ask("PIN")
-        reply = None
+        reply, err = None, "can't reach the hub"
         for a in addr.split():
             try:
                 reply = mm.join_hub(a, port, pin)
@@ -788,12 +796,22 @@ def render_dashboard(data, err, frame, scene, notice="", demo=False):
         ]
         out.append("  " + "  ".join("%s%-15s%s" % (DIM, c[0], RESET) for c in cards))
         out.append("  " + "  ".join("%s%s%-15s%s" % (BOLD, ORANGE, c[1], RESET) for c in cards))
+        mined = data.get("mined")
+        if mined:
+            s = max(0.0, time.time() - data.get("_got", time.time()))
+            total = mined["total"] + mined["rate"] * s
+            line = "  %s⛏ MINED SO FAR%s %s%s%.10f XMR%s  %stoday %.8f · %.8f XMR an hour" % (
+                DIM, RESET, BOLD, ORANGE, total, RESET, DIM, mined["today"] + mined["rate"] * s, mined["rate"] * 3600)
+            price = (data.get("power") or {}).get("xmr_price")
+            if price:
+                line += " · ≈ %s" % mm.fmt_money(total * price, (data.get("power") or {}).get("currency", "USD"))
+            out.append(line + RESET)
         pw = data.get("power")
         if pw:
             cur = pw.get("currency", "USD")
             cards = [("POWER", "%s W" % fmt_w(pw.get("power_w"))),
                      ("ENERGY / DAY", "%.2f kWh" % (pw.get("kwh_day") or 0)),
-                     ("COST / DAY", mm.fmt_money(pw.get("cost_day"), cur) if pw.get("price_set") else "set price (S)"),
+                     ("COST / DAY", mm.fmt_money(pw.get("cost_day"), cur) if pw.get("price_set") else "set price (E)"),
                      ("EARNS / DAY", mm.fmt_money(pw.get("earn_day"), cur) if pw.get("earn_day") is not None else "n/a")]
             out.append("  " + "  ".join("%s%-15s%s" % (DIM, c[0], RESET) for c in cards))
             out.append("  " + "  ".join("%s%s%-15s%s" % (BOLD, CYAN, c[1], RESET) for c in cards))
@@ -831,7 +849,7 @@ def render_dashboard(data, err, frame, scene, notice="", demo=False):
     if notice:
         out.append("  " + notice)
     toggle = "stop all" if mining else "start all"
-    keys = [("G", toggle), ("A", "add a PC"), ("R", "refresh"), ("Q", "back")]
+    keys = [("G", toggle), ("A", "add a PC"), ("E", "electricity"), ("R", "refresh"), ("Q", "back")]
     out.append("  " + "   ".join("%s[%s]%s %s" % (ORANGE, k, RESET, v) for k, v in keys))
     home()
     lines = [cut(l, width - 1) + "\033[K" for l in out[: max(5, height - 1)]]
@@ -855,6 +873,8 @@ def dashboard(cfg, demo_source=None):
                     else:
                         data, err = fetch(cfg)
                     last = time.time()
+                    if data:
+                        data["_got"] = last  # the mined counter ticks on from here
                 render_dashboard(data, err, frame, scene, notice, demo=bool(demo_source))
                 frame += 1
                 k = r.key(0.4)
@@ -871,6 +891,16 @@ def dashboard(cfg, demo_source=None):
                     pause()
                     cursor(False)
                     clear()
+                if k == "e" and not demo_source:
+                    cursor(True)
+                    r.normal()
+                    try:
+                        power_screen(cfg)
+                    finally:
+                        r.resume()
+                    cursor(False)
+                    clear()
+                    last = 0
                 if k == "g" and data and not demo_source:
                     want = not data["mining"]
                     try:
@@ -933,7 +963,9 @@ class Demo:
                 "wallet": "44AFFq…QBEP3A", "pool": "pool.supportxmr.com:443",
                 "balance": {"pending_xmr": 0.000012 * t / 10, "paid_xmr": 0, "pool": "SupportXMR", "hashrate": total[2]},
                 "xmr_day": mm.xmr_per_day(total[2], net), "events": events, "join_locked": False, "now": self.t0,
-                "power": power, "mode": ""}
+                "power": power, "mode": "",
+                "mined": {"total": 0.000412 + xday / 86400.0 * t, "today": 0.000083 + xday / 86400.0 * t,
+                          "since": self.t0 - 9 * 86400, "rate": xday / 86400.0}}
 
 
 def status(cfg):

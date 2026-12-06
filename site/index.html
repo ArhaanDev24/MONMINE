@@ -98,6 +98,22 @@ h2 { font: 700 clamp(40px, 6vw, 68px)/.98 var(--cond); text-transform: uppercase
 .pad button[aria-pressed="true"] .bars i.on { background: var(--accent); border-color: var(--accent); }
 .modecmd { margin: 34px 0 0; font-size: 18px; color: var(--ink2); }
 
+/* feature slideshow */
+.slides { margin-top: 70px; background: var(--card); border: 2px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); }
+.slides .track { min-height: 190px; display: grid; }
+.slide { display: grid; grid-template-columns: auto 1fr; gap: 34px; align-items: center; padding: 34px 40px; animation: slidein .35s ease; }
+.slide h3 { font: 700 34px/1.05 var(--cond); text-transform: uppercase; margin: 0 0 8px; }
+.slide p { margin: 0 0 12px; color: var(--ink2); font-size: 18.5px; max-width: 36em; }
+.slide code { font-size: 15px; }
+.slide[hidden] { display: none; }
+.slide canvas { width: 132px; height: 132px; image-rendering: pixelated; image-rendering: crisp-edges; border: 2px solid var(--ink); }
+@keyframes slidein { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+.slides .nav { display: flex; align-items: center; justify-content: space-between; border-top: 2px solid var(--ink); }
+.slides .arrow { background: none; border: none; font: 700 30px/1 var(--mono); padding: 8px 22px 12px; cursor: pointer; color: var(--ink); }
+.slides .arrow:hover { color: var(--accent); }
+.dots { display: flex; gap: 10px; }
+.dots button { width: 12px; height: 12px; padding: 0; border: 2px solid var(--ink); background: transparent; cursor: pointer; }
+.dots button[aria-current="true"] { background: var(--accent); border-color: var(--accent); }
 /* awake strip */
 .awake { margin-top: 70px; display: grid; grid-template-columns: auto 1fr; gap: 34px; align-items: center; background: var(--card); border: 2px solid var(--ink); padding: 34px 36px; }
 .awake .moon { width: 100px; height: 100px; image-rendering: pixelated; border: 2px solid var(--ink); }
@@ -110,6 +126,9 @@ h2 { font: 700 clamp(40px, 6vw, 68px)/.98 var(--cond); text-transform: uppercase
 .calc label { display: block; font: 700 14px/1.2 var(--cond); letter-spacing: .14em; text-transform: uppercase; margin-bottom: 7px; }
 .calc select, .calc input { width: 100%; font: 500 17px/1.2 var(--mono); color: var(--ink); background: var(--paper); border: 1.5px solid var(--ink); border-radius: 0; padding: 12px; appearance: none; -webkit-appearance: none; }
 .calc select { background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%); background-position: calc(100% - 18px) 55%, calc(100% - 12px) 55%; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 34px; }
+.calc .check { display: flex; gap: 10px; align-items: flex-start; font: 16px/1.35 var(--serif); letter-spacing: 0; text-transform: none; cursor: pointer; margin: 0; }
+.calc .check input { width: 20px; height: 20px; margin: 1px 0 0; padding: 0; accent-color: var(--ink); appearance: auto; -webkit-appearance: checkbox; flex: none; }
+.calc .check small { color: var(--ink2); font-size: 14px; }
 .calc .two { display: grid; grid-template-columns: 1fr 120px; gap: 12px; }
 .calc .out { padding: 34px 32px; display: flex; flex-direction: column; }
 .ticker { background: var(--ink); color: var(--paper); padding: 20px 22px 18px; margin-bottom: 22px; box-shadow: 5px 5px 0 var(--accent); }
@@ -181,6 +200,10 @@ footer p { margin: 0; max-width: 46em; }
   .shots { grid-template-columns: minmax(0, 1fr); }
   .shots figure + figure { max-width: 320px; }
   .awake { grid-template-columns: minmax(0, 1fr); padding: 26px 24px; gap: 16px; }
+  .slide { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 26px 22px; }
+  .slide h3 { font-size: 28px; }
+  .slide canvas { width: 88px; height: 88px; }
+  .slides .track { min-height: 330px; }
   .bar { display: none; }
   .cmds li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
   .cmds li span { grid-column: 1; grid-row: 2; font-size: 15px; }
@@ -198,7 +221,7 @@ footer p { margin: 0; max-width: 46em; }
   .calc .in, .calc .out { padding: 24px 20px; }
   .sub { font-size: 19px; margin-bottom: 34px; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .pad button { transition: none; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .pad button { transition: none; } .slide { animation: none; } }
 </style>
 </head>
 <body>
@@ -266,9 +289,26 @@ footer p { margin: 0; max-width: 46em; }
       <button type="button" data-mode="night" aria-pressed="false"><span class="bars"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><span class="t">Night</span><span class="d">Eco by day, full at night</span></button>
     </div>
     <p class="modecmd">Change it anytime: <code>monmine mode eco</code> — or from your phone.</p>
-    <div class="awake">
-      <canvas class="moon" id="moon" width="22" height="22" aria-hidden="true"></canvas>
-      <div><h3>Never miss a minute</h3><p>Set <b>Stay awake → Until switched off</b> and a PC never sleeps — not even a laptop with the lid closed. <code>monmine awake always</code></p></div>
+    <div class="slides" id="slides" aria-roledescription="carousel" aria-label="More features">
+      <div class="track">
+        <div class="slide" aria-roledescription="slide" aria-label="1 of 6"><canvas class="moon" data-art="night" width="22" height="22" aria-hidden="true"></canvas>
+          <div><h3>Never miss a minute</h3><p>Set <b>Stay awake → Until switched off</b> and a PC never sleeps — not even a laptop with the lid closed.</p><code>monmine awake always</code></div></div>
+        <div class="slide" aria-roledescription="slide" aria-label="2 of 6" hidden><canvas class="moon" data-art="coin" width="22" height="22" aria-hidden="true"></canvas>
+          <div><h3>Watch it add up</h3><p>A live counter shows how much Monero your PCs have mined, ticking every second.</p><code>monmine dashboard</code></div></div>
+        <div class="slide" aria-roledescription="slide" aria-label="3 of 6" hidden><canvas class="moon" data-art="bolt" width="22" height="22" aria-hidden="true"></canvas>
+          <div><h3>Know the cost</h3><p>Watts, kWh and money per PC — and whether mining pays for its electricity.</p><code>monmine power</code></div></div>
+        <div class="slide" aria-roledescription="slide" aria-label="4 of 6" hidden><canvas class="moon" data-art="phone" width="22" height="22" aria-hidden="true"></canvas>
+          <div><h3>Control it from your phone</h3><p>Open the hub's address on your Wi-Fi: start, stop, change modes and settings.</p><code>monmine code</code></div></div>
+        <div class="slide" aria-roledescription="slide" aria-label="5 of 6" hidden><canvas class="moon" data-art="update" width="22" height="22" aria-hidden="true"></canvas>
+          <div><h3>Updates itself</h3><p>Every PC gets new versions by itself and keeps mining. Nothing to download again.</p><code>monmine update</code></div></div>
+        <div class="slide" aria-roledescription="slide" aria-label="6 of 6" hidden><canvas class="moon" data-art="laptop" width="22" height="22" aria-hidden="true"></canvas>
+          <div><h3>Laptops stay cool</h3><p>Laptops mine gently in Eco and rest on battery, unless you tell them otherwise.</p><code>monmine mode eco</code></div></div>
+      </div>
+      <div class="nav">
+        <button type="button" class="arrow" id="sl-prev" aria-label="Previous">‹</button>
+        <div class="dots" id="sl-dots"></div>
+        <button type="button" class="arrow" id="sl-next" aria-label="Next">›</button>
+      </div>
     </div>
   </div>
 </section>
@@ -289,7 +329,12 @@ footer p { margin: 0; max-width: 46em; }
           <div><label for="k-cur">Currency</label>
             <select id="k-cur"><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option><option>CAD</option><option>AUD</option><option>JPY</option><option>BRL</option></select></div>
         </div>
+        <div class="two" id="k-custom" hidden>
+          <div><label for="k-hr">Your hashrate (H/s)</label><input id="k-hr" type="number" min="1" step="100" value="5000" inputmode="numeric"></div>
+          <div><label for="k-w">Watts</label><input id="k-w" type="number" min="1" step="1" value="80" inputmode="numeric"></div>
+        </div>
         <div><label for="k-n">How many PCs like this</label><input id="k-n" type="number" min="1" max="99" step="1" value="1" inputmode="numeric"></div>
+        <label class="check"><input id="k-on" type="checkbox"> <span>The PC is on anyway <small>(only count the extra power mining adds)</small></span></label>
       </div>
       <div class="out">
         <div class="ticker" aria-live="off">
@@ -322,8 +367,8 @@ footer p { margin: 0; max-width: 46em; }
     <h2>Watch them dig</h2>
     <p class="sub">In the terminal, or on your phone.</p>
     <div class="shots">
-      <figure><img src="img/terminal-dashboard.png" alt="Terminal dashboard: miners dig at a potato; hashrate, power, cost and earnings per day; a table of PCs." width="2006" height="986" loading="lazy"><figcaption>Type <code>monmine</code> → Dashboard</figcaption></figure>
-      <figure><img src="img/web-dashboard.png" alt="Web dashboard on the hub with every PC, its mode and stay-awake setting." width="2600" height="2768" loading="lazy"><figcaption>Open the hub's address on your phone</figcaption></figure>
+      <figure><img src="img/terminal-dashboard.png" alt="Terminal dashboard: miners dig at a potato; hashrate, power, cost and earnings per day; a table of PCs." width="2006" height="1016" loading="lazy"><figcaption>Type <code>monmine</code> → Dashboard</figcaption></figure>
+      <figure><img src="img/web-dashboard.png" alt="Web dashboard on the hub with every PC, its mode and stay-awake setting." width="2600" height="2926" loading="lazy"><figcaption>Open the hub's address on your phone</figcaption></figure>
     </div>
   </div>
 </section>
@@ -471,13 +516,52 @@ function coin(ctx, x, y, s = 1) { // Monero-orange coin with an "M"
   P.forEach((row, r) => { for (let c = 0; c < row.length; c++) { const k = row[c]; if (k !== ".") { ctx.fillStyle = C[k]; ctx.fillRect(x + c * s, y + r * s, s, s); } } });
 }
 
-// ── night-shift miner for "stay awake" ──
-(() => { const g = $("moon").getContext("2d");
-  g.fillStyle = "#07061a"; g.fillRect(0, 0, 22, 22);
-  g.fillStyle = "#fff"; [[2, 3], [7, 1], [19, 9], [12, 2]].forEach(([x, y]) => g.fillRect(x, y, 1, 1));
-  g.fillStyle = "#e8e6ff"; for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) if ((x - 2) ** 2 + (y - 2) ** 2 <= 5 && (x - 3) ** 2 + (y - 1) ** 2 > 3) g.fillRect(16 + x, 1 + y, 1, 1);
-  g.fillStyle = "#5aa93c"; g.fillRect(0, 20, 22, 2);
-  blit(g, SP.sprites.hit, 3, 4, { H: SP.outfits[0][0], C: SP.outfits[0][1] }, false, false); })();
+// ── little pixel pictures for the feature slides ──
+const ART = {
+  night(g) { g.fillStyle = "#07061a"; g.fillRect(0, 0, 22, 22);
+    g.fillStyle = "#fff"; [[2, 3], [7, 1], [19, 9], [12, 2]].forEach(([x, y]) => g.fillRect(x, y, 1, 1));
+    g.fillStyle = "#e8e6ff"; for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) if ((x - 2) ** 2 + (y - 2) ** 2 <= 5 && (x - 3) ** 2 + (y - 1) ** 2 > 3) g.fillRect(16 + x, 1 + y, 1, 1);
+    g.fillStyle = "#5aa93c"; g.fillRect(0, 20, 22, 2);
+    blit(g, SP.sprites.hit, 3, 4, { H: SP.outfits[0][0], C: SP.outfits[0][1] }, false, false); },
+  coin(g) { g.fillStyle = "#1d1b17"; g.fillRect(0, 0, 22, 22); coin(g, 0, 3, 2);
+    g.fillStyle = "#3ce68a"; [[20, 9], [20, 10], [20, 11], [20, 12], [19, 10], [21, 10]].forEach(([x, y]) => g.fillRect(x, y, 1, 1)); },
+  bolt(g) { g.fillStyle = "#1d1b17"; g.fillRect(0, 0, 22, 22);
+    const B = ["......LLLL", ".....LLLL.", "....LLLL..", "...LLLL...", "..LLLLLLL.", ".....LLL..", "....LLL...", "...LLL....", "..LL......", ".L........"];
+    B.forEach((r, y) => [...r].forEach((c, x) => { if (c === "L") { g.fillStyle = x + y < 9 ? "#fff38a" : "#ffd23f"; g.fillRect(x * 2 + 2, y * 2 + 1, 2, 2); } })); },
+  phone(g) { g.fillStyle = "#f2ead7"; g.fillRect(0, 0, 22, 22);
+    g.fillStyle = "#1d1b17"; g.fillRect(6, 1, 10, 20); g.fillStyle = "#16181d"; g.fillRect(7, 3, 8, 14);
+    g.fillStyle = "#d7af5f"; g.fillRect(9, 11, 4, 3); g.fillRect(8, 12, 6, 2); g.fillStyle = "#e8641c"; g.fillRect(8, 5, 6, 1);
+    g.fillStyle = "#3ce68a"; g.fillRect(8, 7, 3, 1); g.fillStyle = "#555"; g.fillRect(10, 18, 2, 1); },
+  update(g) { g.fillStyle = "#1d1b17"; g.fillRect(0, 0, 22, 22);
+    g.fillStyle = "#3ce68a"; for (let a = 0; a < 300; a += 6) { const r = a * Math.PI / 180; g.fillRect(Math.round(11 + Math.cos(r) * 7), Math.round(11 + Math.sin(r) * 7), 2, 2); }
+    g.fillRect(15, 3, 5, 2); g.fillRect(18, 3, 2, 5); },
+  laptop(g) { g.fillStyle = "#cfe8ff"; g.fillRect(0, 0, 22, 22);
+    g.fillStyle = "#1d1b17"; g.fillRect(3, 5, 16, 11); g.fillStyle = "#2f6d5a"; g.fillRect(4, 6, 14, 9);
+    g.fillStyle = "#d7af5f"; g.fillRect(9, 11, 5, 3); g.fillStyle = "#1d1b17"; g.fillRect(1, 16, 20, 2);
+    g.fillStyle = "#fff"; [[6, 8], [15, 7], [11, 7]].forEach(([x, y]) => g.fillRect(x, y, 1, 1)); },
+};
+document.querySelectorAll("canvas[data-art]").forEach(c => ART[c.dataset.art](c.getContext("2d")));
+
+// ── the feature slideshow ──
+(() => {
+  const slides = [...document.querySelectorAll("#slides .slide")], dots = $("sl-dots");
+  let cur = 0, timer = null;
+  slides.forEach((_, i) => { const b = document.createElement("button"); b.type = "button"; b.setAttribute("aria-label", "Slide " + (i + 1)); b.addEventListener("click", () => { show(i); restart(); }); dots.appendChild(b); });
+  function show(i) {
+    cur = (i + slides.length) % slides.length;
+    slides.forEach((s, k) => { s.hidden = k !== cur; });
+    [...dots.children].forEach((d, k) => d.setAttribute("aria-current", k === cur));
+  }
+  function restart() { clearInterval(timer); if (!reduce) timer = setInterval(() => show(cur + 1), 5500); }
+  $("sl-prev").addEventListener("click", () => { show(cur - 1); restart(); });
+  $("sl-next").addEventListener("click", () => { show(cur + 1); restart(); });
+  const box = $("slides");
+  box.addEventListener("mouseenter", () => clearInterval(timer)); box.addEventListener("mouseleave", restart);
+  box.addEventListener("focusin", () => clearInterval(timer));
+  let x0 = null; box.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; }, { passive: true });
+  box.addEventListener("touchend", e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) { show(cur + (dx < 0 ? 1 : -1)); restart(); } x0 = null; });
+  show(0); restart();
+})();
 
 // ── mining modes (same numbers as lib/mm.py) ──────────────────────────────────
 const MODES = {
@@ -646,6 +730,11 @@ const PCS = [
   { id: "desk", name: "Desktop (Ryzen 5 3600-class)", hr: 7000, thr: 12, kind: "desktop", note: "A mid-range desktop from the last few years." },
   { id: "gaming", name: "Gaming desktop (Ryzen 7 5800X-class)", hr: 10000, thr: 16, kind: "desktop", note: "Fast, but uses a lot more power." },
   { id: "old", name: "Older desktop (Core i5-4590-class)", hr: 2000, thr: 4, kind: "old", note: "Older CPUs use more power for less work." },
+  { id: "macpro", name: "MacBook Pro / Mac Studio (M1–M3 Pro or Max)", hr: 4000, thr: 10, kind: "apple", note: "" },
+  { id: "i7", name: "Intel desktop (Core i7-12700-class)", hr: 9000, thr: 20, kind: "desktop", note: "" },
+  { id: "r5950", name: "Ryzen 9 5950X-class (16 cores)", hr: 17000, thr: 32, kind: "desktop", note: "" },
+  { id: "r7950", name: "Ryzen 9 7950X-class (16 cores)", hr: 22000, thr: 32, kind: "desktop", cap: 170, note: "" },
+  { id: "custom", name: "My own numbers…", custom: true },
 ];
 const PRICE_DEFAULT = { USD: 0.17, EUR: 0.28, GBP: 0.25, INR: 8, CAD: 0.14, AUD: 0.30, JPY: 31, BRL: 0.80 };
 const SIGN = { USD: "$", EUR: "€", GBP: "£", INR: "₹", CAD: "C$", AUD: "A$", JPY: "¥", BRL: "R$" };
@@ -666,13 +755,21 @@ const loc = (navigator.language || "en-US").toUpperCase();
 const guess = { IN: "INR", GB: "GBP", CA: "CAD", AU: "AUD", JP: "JPY", BR: "BRL", DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", IE: "EUR", AT: "EUR", BE: "EUR", PT: "EUR", FI: "EUR" }[loc.split("-")[1]] || (loc.startsWith("JA") ? "JPY" : "USD");
 $("k-cur").value = guess; $("k-price").value = PRICE_DEFAULT[guess];
 $("k-price").addEventListener("input", () => { priceEdited = true; calc(); });
-$("k-cur").addEventListener("change", () => { if (!priceEdited) $("k-price").value = PRICE_DEFAULT[$("k-cur").value]; calc(); });
-["k-pc", "k-n"].forEach(id => $(id).addEventListener("input", calc));
-$("k-mode").addEventListener("change", () => { setMode($("k-mode").value, true); calc(); });
+$("k-cur").addEventListener("change", () => { if (!priceEdited) $("k-price").value = PRICE_DEFAULT[$("k-cur").value]; recalc(); });
+// a change of settings restarts the "mined while you're here" counter at the new rate
+function recalc() { mined = 0; calc(); }
+["k-pc", "k-n", "k-hr", "k-w", "k-on"].forEach(id => $(id).addEventListener("input", recalc));
+$("k-pc").addEventListener("change", () => { $("k-custom").hidden = $("k-pc").value !== "custom"; recalc(); });
+$("k-mode").addEventListener("change", () => { setMode($("k-mode").value, true); recalc(); });
 
-function wallWatts(pc, share) {
-  const [per, cap, rest] = KIND[pc.kind], threads = Math.max(1, Math.round(pc.thr * share / 100));
-  return Math.min(cap, per * threads) * 1.15 + rest;
+// watts at the wall while mining; "on anyway" counts only what mining adds (not the rest of the PC)
+function wallWatts(pc, share, onAnyway) {
+  if (pc.custom) {
+    const full = Math.max(1, parseFloat($("k-w").value) || 1), rest = Math.min(full * .3, 20);
+    return (full - rest) * share / 100 + (onAnyway ? 0 : rest);
+  }
+  const [per, kcap, rest] = KIND[pc.kind], cap = pc.cap || kcap, threads = Math.max(1, Math.round(pc.thr * share / 100));
+  return Math.min(cap, per * threads) * 1.15 + (onAnyway ? 0 : rest);
 }
 function money(x, cur) {
   const s = SIGN[cur] || "", a = Math.abs(x), dec = cur === "JPY" ? (a < 10 ? 1 : 0) : (a < 1 ? 3 : 2);
@@ -684,7 +781,8 @@ function calc() {
   // Night: 10 hours full, 14 hours eco
   const parts = m === "night" ? [[100, 10], [50, 14]] : [[MODES[m].share, 24]];
   let wh = 0, hashSec = 0;
-  parts.forEach(([share, hours]) => { wh += wallWatts(pc, share) * hours; hashSec += pc.hr * share / 100 * hours * 3600; });
+  const onAnyway = $("k-on").checked, hr = pc.custom ? Math.max(0, parseFloat($("k-hr").value) || 0) : pc.hr;
+  parts.forEach(([share, hours]) => { wh += wallWatts(pc, share, onAnyway) * hours; hashSec += hr * share / 100 * hours * 3600; });
   const avgW = wh / 24 * n, kwh = wh / 1000 * n, cost = kwh * kwhPrice;
   const nd = net || FALLBACK, price = prices[cur] || FALLBACK.price[cur];
   const netHash = nd.difficulty / 120;                    // one block every 2 minutes
@@ -694,7 +792,8 @@ function calc() {
   $("o-cost").textContent = money(cost * 30, cur);
   $("o-month").textContent = (profit >= 0 ? "+" : "") + money(profit * 30, cur);
   $("o-month").style.color = profit >= 0 ? "#2f8a3c" : "#c0392b";
-  $("o-small").textContent = (m === "night" ? "≈" : "") + Math.round(avgW) + " W · " + kwh.toFixed(2) + " kWh a day";
+  $("o-small").textContent = (m === "night" ? "≈" : "") + Math.round(avgW) + " W" + (onAnyway ? " extra" : "") + " · " + kwh.toFixed(2) + " kWh a day · " +
+    money(earn, cur) + " earned and " + money(cost, cur) + " power a day";
   rate = { xmrPerSec: xmrDay / 86400, price, cur };
   const fx = x => x >= 1 ? x.toFixed(4) : x >= 0.01 ? x.toFixed(5) : x.toFixed(6);
   $("r-day").textContent = fx(xmrDay); $("r-month").textContent = fx(xmrDay * 30); $("r-year").textContent = fx(xmrDay * 365);
@@ -705,8 +804,11 @@ function calc() {
     const half = (cost - earn) / cost;
     v.className = "verdict loss";
     v.innerHTML = `Electricity costs more than ${n > 1 ? "these PCs earn" : "this PC earns"}. ` +
-      (half > .5 ? "Only worth it if your power is free." : "Try a Mac, or cheaper power.");
+      (half > .5 ? "Cheap or free power changes that." : "It's close.");
   }
+  const even = kwh > 0 ? earn / kwh : 0;   // the electricity price at which mining pays for itself
+  if (kwhPrice > 0) v.innerHTML += ` Pays off below <b>${money(even, cur)}/kWh</b>.`;
+  if (profit < 0 && !onAnyway) v.innerHTML += ` If the PC is on anyway, tick the box: only the extra power counts.`;
   const days = xmrDay > 0 ? 0.1 / xmrDay : Infinity;
   v.innerHTML += ` <span style="opacity:.7">First 0.1 XMR payout in about ${days > 3650 ? "10+ years" : days > 400 ? (days / 365).toFixed(1) + " years" : Math.round(days) + " days"}.</span>`;
 }

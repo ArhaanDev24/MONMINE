@@ -4,8 +4,6 @@ says how to fix whatever isn't working."""
 import email.utils
 import os
 import platform
-import socket
-import subprocess
 import sys
 import time
 import urllib.request

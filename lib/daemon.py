@@ -60,6 +60,8 @@ class Hub:
         self.nodes = state.get("nodes", {})
         self.first_share = state.get("first_share", False)
         self.events = collections.deque(state.get("events", [])[-30:], maxlen=30)
+        # estimated XMR mined by the group: every check-in adds hashrate × time since the last one
+        self.mined = state.get("mined") or {"total": 0.0, "today": 0.0, "day": "", "since": time.time()}
         self.started = time.time()
         self.balance = None
         self.network = None
@@ -79,7 +81,7 @@ class Hub:
 
     def save(self):
         with self.lock:
-            mm.write_json(mm.HUB_FILE, {"mining": self.mining, "nodes": self.nodes,
+            mm.write_json(mm.HUB_FILE, {"mining": self.mining, "nodes": self.nodes, "mined": self.mined,
                                         "first_share": self.first_share, "events": list(self.events)})
 
     def event(self, kind, text):
@@ -128,10 +130,12 @@ class Hub:
         if not node_id:
             raise ValueError("missing id")
         stats = body.get("stats") if isinstance(body.get("stats"), dict) else None
+        self.refresh_external()
         with self.lock:
             name = self.unique_name(node_id, str(body.get("name", "") or "PC")[:40])
             new = node_id not in self.nodes
             n = self.nodes.setdefault(node_id, {"first_seen": time.time()})
+            self.add_mined(n, stats, bool(body.get("mining")))
             n.update({
                 "name": name, "ip": ip, "os": str(body.get("os", ""))[:20],
                 "cpu": str(body.get("cpu", ""))[:80], "ram_mb": int(body.get("ram_mb", 0) or 0),
@@ -181,12 +185,32 @@ class Hub:
         with self.lock:
             return [{"id": i, "name": n.get("name", "")} for i, n in self.nodes.items()]
 
-    def stats(self):
+    def refresh_external(self):
+        """Network difficulty, XMR price and pool balance, at most every 2 minutes (in the background)."""
         now = time.time()
         if now - self.ext_at > 120:
             self.ext_at = now
             threading.Thread(target=self._fetch_external, args=(self.cfg["WALLET"], self.cfg["POOL_URL"]),
                              daemon=True).start()
+
+    def add_mined(self, n, stats, mining):
+        """Add what this PC mined since its last check-in (call with the lock held)."""
+        now = time.time()
+        dt = now - n.get("last_seen", now)
+        day = time.strftime("%Y-%m-%d")
+        if self.mined.get("day") != day:
+            self.mined["day"], self.mined["today"] = day, 0.0
+        if not (stats and mining and self.mining and self.network) or not 0 < dt <= 120:
+            return  # a PC that was away for longer doesn't get credited for the gap
+        hr = [float(h or 0) for h in (list(stats.get("hashrate") or []) + [0, 0, 0])[:3]]
+        x = (mm.xmr_per_day(hr[1] or hr[0] or hr[2], self.network) or 0.0) * dt / 86400.0
+        n["mined"] = n.get("mined", 0.0) + x
+        self.mined["total"] = self.mined.get("total", 0.0) + x
+        self.mined["today"] = self.mined.get("today", 0.0) + x
+
+    def stats(self):
+        now = time.time()
+        self.refresh_external()
         nodes, total = [], [0.0, 0.0, 0.0]
         with self.lock:
             items = list(self.nodes.items())
@@ -220,6 +244,7 @@ class Hub:
                 "mode_now": n.get("mode_now", ""),
                 "awake": n.get("awake_now") or n.get("awake") or self.cfg.get("AWAKE") or "plugged",
                 "pc_awake": n.get("awake", ""),
+                "mined": n.get("mined", 0.0),
             })
             nd = nodes[-1]
             watts = n.get("power_w", 0.0) if nd["mining"] else 0.0
@@ -242,6 +267,10 @@ class Hub:
             "balance": self.balance, "hub_uptime": int(now - self.started),
             "xmr_day": mm.xmr_per_day(total[2] or total[1] or total[0], self.network),
             "events": list(self.events)[-10:], "join_locked": self.join_locked(), "now": now,
+            "mined": {"total": self.mined.get("total", 0.0),
+                      "today": self.mined.get("today", 0.0) if self.mined.get("day") == time.strftime("%Y-%m-%d") else 0.0,
+                      "since": self.mined.get("since", now),
+                      "rate": (group_xmr or 0.0) / 86400.0 if self.mining else 0.0},
         }
 
     def power_price(self):
@@ -926,6 +955,9 @@ PAGE = r"""<!DOCTYPE html>
  header{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
  h1{margin:0;font-size:24px;letter-spacing:.5px} h1 span{color:var(--acc)} .mut{color:var(--mut)}
  #scene{display:block;width:100%;image-rendering:pixelated;background:#101318;border-radius:12px;margin:16px 0 6px}
+ .mined{background:linear-gradient(90deg,#2a1608,#16181d 70%);border:1px solid var(--acc);border-radius:12px;padding:14px 18px;margin:14px 0 0;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
+ .mined .mut{font-size:13px} .mined b{font:600 30px ui-monospace,Menlo,Consolas,monospace;color:var(--acc);font-variant-numeric:tabular-nums}
+ .mined small{color:var(--mut)}
  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0 20px}
  .kpi{background:var(--card);border-radius:12px;padding:14px 16px}
  .kpi b{display:block;font-size:22px;font-variant-numeric:tabular-nums;margin-top:2px}
@@ -973,6 +1005,7 @@ PAGE = r"""<!DOCTYPE html>
  </ol></details>
 </div>
 <canvas id="scene" width="240" height="60"></canvas>
+<div class="mined"><span class="mut">⛏ Mined so far (estimate)</span><b id="mined">–</b><small id="mtoday"></small></div>
 <div class="kpis">
  <div class="kpi"><span class="mut">Group hashrate</span><b id="hr">–</b></div>
  <div class="kpi"><span class="mut">PCs digging</span><b id="up">–</b></div>
@@ -1061,6 +1094,7 @@ async function tick(){
   $('gname').textContent=d.group;$('sub').textContent=(d.wallet_set===false?'No wallet connected yet':'Wallet '+d.wallet)+' · '+d.pool+' · updated '+new Date().toLocaleTimeString();
   $('toggle').textContent=d.mining?'■ Stop all mining':'▶ Start all mining';$('toggle').className=d.mining?'sec':'';
   $('hr').textContent=hr(d.total[1]||d.total[0]);$('up').textContent=d.nodes.filter(n=>n.mining).length+' / '+d.nodes.length;
+  if(d.mined)mined=Object.assign({got:Date.now()},d.mined);
   $('est').textContent=xmr(d.xmr_day);$('bal').textContent=d.balance?xmr(d.balance.pending_xmr):'n/a';
   const p=d.power||{},cur=p.currency||'USD';
   $('pw').textContent=watts(p.power_w);$('kwh').textContent=(p.kwh_day||0).toFixed(2)+' kWh';
@@ -1084,6 +1118,11 @@ async function tick(){
    <td><small>${esc(n.cpu)}${n.threads?' · '+n.threads+' thr':''}</small></td></tr>`}).join('');
  }catch(e){if(e===401){localStorage.removeItem('mmkey');key=null;$('app').hidden=true;$('login').hidden=false}else $('sub').textContent='hub unreachable: '+e}
 }
+// live counter: the hub's total, ticking along at the group's current rate between refreshes
+let mined=null;
+setInterval(()=>{if(!mined)return;const s=(Date.now()-mined.got)/1000,t=mined.total+mined.rate*s,d=mined.today+mined.rate*s;
+ $('mined').textContent=t.toFixed(10)+' XMR';
+ $('mtoday').textContent='today '+d.toFixed(8)+' XMR · '+(mined.rate*3600).toFixed(8)+' XMR an hour'+(data&&data.power&&data.power.xmr_price?' · ≈ '+money(t*data.power.xmr_price,data.power.currency||'USD'):'')},200);
 async function start(){if(!SP)SP=await (await fetch('api/sprites')).json();if(!key){$('login').hidden=false;return}tick();clearInterval(window.t);window.t=setInterval(tick,5000)}
 setInterval(()=>{frame++;draw()},450);
 start();

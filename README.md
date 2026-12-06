@@ -211,6 +211,10 @@ A sleeping PC doesn't mine. Choose when each PC may sleep: **`monmine` → [Z] S
 
 Set it for all PCs or give one PC its own. The background service changes the power settings itself (`pmset`, `powercfg` or systemd), within about 15 seconds. `monmine remove` puts them back. Don't carry a laptop in a bag while it's set to *Until switched off*: it stays on and gets hot.
 
+## Mined so far
+
+The dashboard (terminal and web) shows a live counter of the Monero your group has mined: the total, today, and per hour, ticking every second. The hub adds up each PC's hashrate between check-ins, so it's an estimate; the pool's own balance (*Pending*) is the real number that gets paid out.
+
 ## Electricity
 
 MONMINE shows how much power each PC uses while mining, the energy per day, and with your electricity price what it costs and whether mining pays off. Look in the dashboard, under **`monmine` → [E] Electricity**, or run `monmine power`.
