@@ -5,38 +5,40 @@
   monmine setup        setup wizard
   monmine dashboard    live dashboard
   monmine status       one-shot status
-  monmine code         show the group code
+  monmine code         show the PIN for adding PCs
   monmine wallet       change the group wallet / pool (hub)
   monmine group start|stop
+  monmine demo         preview the dashboard with pretend PCs (no mining)
 """
 import os
 import re
-import select
 import shutil
 import subprocess
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import art  # noqa: E402
-import mm   # noqa: E402
+import art    # noqa: E402
+import mm     # noqa: E402
+import pixel  # noqa: E402
 
 BIN = os.path.join(mm.HOME, "bin", "monmine")
 PS1 = os.path.join(mm.HOME, "windows", "monmine.ps1")
 TTY = sys.stdin.isatty() and sys.stdout.isatty()
 if mm.IS_WINDOWS:
-    os.system("")  # turns on ANSI colors in the Windows console
+    os.system("")  # turns on ANSI colours in the Windows console
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except (AttributeError, ValueError):
         pass
 
 # ── terminal helpers ─────────────────────────────────────────────────────────
-if sys.stdout.isatty() and os.environ.get("NO_COLOR") is None:
+COLOR = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None and os.environ.get("TERM") != "dumb"
+if COLOR:
     ORANGE, GOLD, GREEN, RED, BLUE = "\033[38;5;208m", "\033[38;5;179m", "\033[38;5;77m", "\033[38;5;203m", "\033[38;5;75m"
-    DIM, BOLD, REV, RESET = "\033[2m", "\033[1m", "\033[7m", "\033[0m"
+    DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
 else:
-    ORANGE = GOLD = GREEN = RED = BLUE = DIM = BOLD = REV = RESET = ""
+    ORANGE = GOLD = GREEN = RED = BLUE = DIM = BOLD = RESET = ""
 ANSI = re.compile(r"\033\[[0-9;?]*[A-Za-z]")
 
 
@@ -45,7 +47,7 @@ def vlen(s):
 
 
 def cut(s, width):
-    """Truncate a string with ANSI codes to a visible width."""
+    """Truncate a string containing ANSI codes to a visible width."""
     if vlen(s) <= width:
         return s
     out, n, i = "", 0, 0
@@ -61,15 +63,32 @@ def cut(s, width):
     return out + RESET
 
 
+def center(s, width):
+    pad = max(0, (width - vlen(s)) // 2)
+    return " " * pad + s
+
+
 def term_size():
     s = shutil.get_terminal_size((100, 30))
     return s.columns, s.lines
+
+
+def pixels_ok():
+    """Pixel art needs colour, UTF-8 and a reasonably wide terminal."""
+    enc = (getattr(sys.stdout, "encoding", "") or "").lower()
+    return COLOR and "utf" in enc and term_size()[0] >= 70
 
 
 def clear():
     if TTY:
         sys.stdout.write("\033[H\033[2J\033[3J")
         sys.stdout.flush()
+
+
+def home():
+    """Redraw in place (less flicker than clearing every frame)."""
+    if TTY:
+        sys.stdout.write("\033[H")
 
 
 def cursor(show):
@@ -79,7 +98,7 @@ def cursor(show):
 
 
 class RawInput:
-    """Single-key input without Enter (Unix terminals)."""
+    """Single-key input without Enter (Unix terminals and the Windows console)."""
     def __enter__(self):
         self.old = None
         if TTY and not mm.IS_WINDOWS:
@@ -108,6 +127,7 @@ class RawInput:
                 msvcrt.getwch()
                 return "\033"
             return ch
+        import select
         r, _, _ = select.select([sys.stdin], [], [], timeout)
         if not r:
             return None
@@ -127,7 +147,11 @@ class RawInput:
 def getkey(valid=None):
     with RawInput() as r:
         while True:
-            k = r.key()
+            try:
+                k = r.key()
+            except EOFError:
+                print()
+                sys.exit(1)
             if k is None:
                 continue
             k = k.lower()
@@ -135,12 +159,12 @@ def getkey(valid=None):
                 return k
 
 
-def ask(label, default="", check=None, secret_hint=""):
+def ask(label, default="", check=None):
     """Line input with an optional default and validator(value) -> (ok, message)."""
     while True:
         d = " %s[%s]%s" % (DIM, default, RESET) if default else ""
         try:
-            v = input("  %s?%s %s%s%s: " % (ORANGE, RESET, BOLD, label, RESET) + d + " ").strip()
+            v = input("  %s?%s %s%s%s%s " % (ORANGE, RESET, BOLD, label, RESET, d) + "").strip()
         except EOFError:
             print()
             sys.exit(1)
@@ -178,21 +202,26 @@ def confirm(label, default=True):
 def choose(options, prompt="Choose"):
     """options: list of (key, label, description). Returns the chosen key."""
     for key, label, desc in options:
-        print("    %s%s[%s]%s %s%s%s" % (BOLD, ORANGE, key.upper(), RESET, BOLD, label, RESET))
+        line = "    %s%s[%s]%s %s%s%s" % (BOLD, ORANGE, key.upper(), RESET, BOLD, label, RESET)
         if desc:
-            print("        %s%s%s" % (DIM, desc, RESET))
+            line += "  %s%s%s" % (DIM, desc, RESET)
+        print(cut(line, term_size()[0] - 1))
     print("\n  %s%s ›%s " % (DIM, prompt, RESET), end="", flush=True)
     k = getkey([o[0] for o in options])
     print(k.upper())
     return k
 
 
+def logo_lines():
+    return ["%s%s%s%s" % (ORANGE, BOLD, l, RESET) for l in art.LOGO_LINES]
+
+
 def header(subtitle="", frame=0, mining=True):
-    """Miner art on the left, logo + subtitle on the right."""
+    """ASCII miner on the left, logo + subtitle on the right (wizard screens)."""
     clear()
     width, _ = term_size()
     left = art.frame(frame, mining)
-    right = [""] * 3 + ["%s%s%s%s" % (ORANGE, BOLD, l, RESET) for l in art.LOGO_LINES]
+    right = [""] * 3 + logo_lines()
     right += ["", "%s  Monero mining for every PC you own%s" % (DIM, RESET)]
     if subtitle:
         right += ["", "  " + subtitle]
@@ -202,18 +231,18 @@ def header(subtitle="", frame=0, mining=True):
         r = right[i] if i < len(right) else ""
         rows.append(cut(color_art(l) + "  " + r, width - 1))
     if width < art.ART_WIDTH + 44:  # narrow terminal: logo only
-        rows = ["%s%s%s%s" % (ORANGE, BOLD, l, RESET) for l in art.LOGO_LINES] + ([subtitle] if subtitle else [])
+        rows = logo_lines() + ([subtitle] if subtitle else [])
     print("\n".join(rows))
     print()
 
 
 def color_art(line):
-    """Potato in gold, chips in orange, the miner in the default color."""
+    """Potato in gold, chips in orange, the miner in the default colour."""
     out = ""
     for i, ch in enumerate(line):
-        if ch in "~" or (ch in ".-'()o" and i >= 13):
+        if ch == "~" or (ch in ".-'()o" and i >= 13):
             out += GOLD + ch + RESET
-        elif ch in "*+" or ch == "X" or ch == "M" or ch == "R" or ch == "!":
+        elif ch in "*+XMR!":
             out += ORANGE + BOLD + ch + RESET
         else:
             out += ch
@@ -226,7 +255,7 @@ def section(title):
 
 
 def run_bin(*args):
-    """Run bin/monmine with the terminal attached (sudo prompts work)."""
+    """Run the platform service script with the terminal attached (sudo/UAC work)."""
     if mm.IS_WINDOWS:
         return subprocess.call(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", PS1] + list(args))
     return subprocess.call([BIN] + list(args))
@@ -237,43 +266,107 @@ def pause():
     getkey()
 
 
-# ── setup wizard ─────────────────────────────────────────────────────────────
+BIG_DIGITS = {
+    "0": ["█▀▀█", "█  █", "█▄▄█"], "1": [" ▄█ ", "  █ ", " ▄█▄"], "2": ["▀▀▀█", "█▀▀▀", "█▄▄▄"],
+    "3": ["▀▀▀█", " ▀▀█", "▄▄▄█"], "4": ["█  █", "▀▀▀█", "   █"], "5": ["█▀▀▀", "▀▀▀█", "▄▄▄█"],
+    "6": ["█▀▀▀", "█▀▀█", "█▄▄█"], "7": ["▀▀▀█", "  █ ", " █  "], "8": ["█▀▀█", "█▀▀█", "█▄▄█"],
+    "9": ["█▀▀█", "▀▀▀█", "▄▄▄█"],
+}
+
+
+def big_pin(pin):
+    rows = ["", "", ""]
+    for d in pin:
+        g = BIG_DIGITS.get(d, ["    "] * 3)
+        for i in range(3):
+            rows[i] += g[i] + "  "
+    return rows
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  SETUP WIZARD
+# ═════════════════════════════════════════════════════════════════════════════
 def system_check():
     import platform
     section("1. Checking this computer")
     cfg = mm.load()
     machine = platform.machine()
-    ok64 = machine in ("x86_64", "AMD64", "amd64", "arm64", "aarch64")
+    ok64 = machine in ("x86_64", "AMD64", "amd64", "arm64", "aarch64", "ARM64")
     ram = mm.ram_mb()
-    print("    %-10s %s" % ("System", "%s %s" % (platform.system(), machine)))
+    laptop = mm.is_laptop()
+    print("    %-10s %s %s" % ("System", mm.os_label(), machine))
     print("    %-10s %s" % ("CPU", mm.cpu_name()))
     print("    %-10s %s" % ("Cores", os.cpu_count()))
     print("    %-10s %.1f GB" % ("Memory", ram / 1024.0))
+    if laptop:
+        print("    %-10s %s" % ("Type", "laptop (has a battery)"))
     if not ok64:
         bad_line("Monero mining needs a 64-bit CPU and operating system. This PC can't mine.")
         sys.exit(1)
     if mm.rx_mode(cfg) == "fast":
-        ok_line("Ready for full-speed mining (RandomX fast mode)")
+        ok_line("Ready for full-speed mining")
     else:
         note("Less than 3.5 GB of RAM: MONMINE will use light mode (about half speed). That's fine!")
+    if laptop:
+        ok_line("Laptop care: mines only while plugged in and uses about half the CPU so it stays cool")
+    return laptop
 
 
-def wallet_check(v):
-    return mm.check_address(v)
+WALLET_HELP = """
+  %(b)sGetting a Monero wallet takes 3 minutes. Pick one:%(r)s
+
+  %(o)sPHONE — Cake Wallet%(r)s %(d)s(easiest; iPhone & Android)%(r)s
+    1. Install %(b)sCake Wallet%(r)s from the App Store / Google Play.
+    2. Tap %(b)sCreate New Wallet%(r)s → choose %(b)sMonero (XMR)%(r)s → give it a name.
+    3. It shows your %(b)ssecret words%(r)s (16 or 25 words, the "seed"). Write them on paper.
+    4. Tap %(b)sReceive%(r)s and copy the address (starts with 4). Send it to this PC
+       (e.g. email/AirDrop it to yourself) and paste it below.
+
+  %(o)sCOMPUTER — Feather Wallet%(r)s %(d)s(Mac, Windows, Linux)%(r)s
+    1. Download from %(b)sfeatherwallet.org%(r)s and open it.
+    2. %(b)sCreate new wallet%(r)s → write down the %(b)ssecret words%(r)s it shows (the seed).
+    3. Open the %(b)sReceive%(r)s tab, right-click the address → %(b)sCopy address%(r)s, paste below.
+
+  %(y)s🔒 Keep the secret words safe:%(r)s
+    • They ARE your money: anyone with them can take it, without them it's gone.
+    • Write them on paper. No photos, no screenshots, never type them into a website.
+    • MONMINE never asks for them. It only needs the public address (safe to share).
+"""
+
+
+def show_wallet_help():
+    clear()
+    print("  %s%s MONMINE %s %sWallet help%s" % ("\033[48;5;208m\033[38;5;16m" if COLOR else "", BOLD, RESET, BOLD, RESET))
+    print(WALLET_HELP % {"b": BOLD, "r": RESET, "o": ORANGE + BOLD, "d": DIM, "y": GOLD + BOLD})
 
 
 def ask_wallet(default=""):
     print("""
-    Your earnings are paid to a Monero wallet. Paste its %saddress%s (starts with 4 or 8).
-    %sNo wallet yet? Install one, create a wallet, and copy the "Receive" address:
-      • Phone:   Cake Wallet  or  Monerujo (Android)
-      • Desktop: Feather Wallet (featherwallet.org)  or  Monero GUI (getmonero.org)
-    Never use an exchange deposit address: exchanges may not credit mining payouts.%s
-""" % (BOLD, RESET, DIM, RESET))
-    return ask("Monero wallet address", default, wallet_check)
+    Your earnings are paid to %syour own Monero wallet%s. Paste its address below
+    (starts with 4 or 8). Just press %sH%s + Enter if you don't have a wallet yet.
+""" % (BOLD, RESET, BOLD, RESET))
+    while True:
+        v = ask("Monero wallet address" + ("" if default else " (or H for help)"), default)
+        if v.strip().lower() in ("h", "help", "?"):
+            show_wallet_help()
+            continue
+        ok, msg = mm.check_address(v)
+        if ok:
+            ok_line(msg + " — checksum verified, no typos")
+            return mm.clean_address(v)
+        bad_line(msg)
 
 
-def ask_pool(cfg):
+def payout_note(pool_url, wallet):
+    if "supportxmr" in pool_url:
+        note("How you get paid: SupportXMR sends your XMR automatically once you've earned")
+        note("0.3 XMR (you can lower it to 0.1 XMR on supportxmr.com → enter your address).")
+        note("CPU mining is slow, so expect that to take a while. MONMINE shows the progress.")
+    else:
+        note("How you get paid: the pool sends XMR automatically once you reach its minimum payout.")
+
+
+def ask_pool():
     section("Mining pool")
     note("A pool combines your PCs' work with other miners so you get paid regularly.")
     opts = []
@@ -282,9 +375,9 @@ def ask_pool(cfg):
     opts.append(("c", "Custom pool / my own P2Pool", "enter host:port"))
     k = choose(opts)
     if k == "c":
-        url = ask("Pool address (host:port)", check=lambda v: (bool(re.match(r"^[A-Za-z0-9.-]+:\d{2,5}$", v)),
-                                                              "looks good" if re.match(r"^[A-Za-z0-9.-]+:\d{2,5}$", v)
-                                                              else "use the form host:port"))
+        pat = r"^[A-Za-z0-9.-]+:\d{2,5}$"
+        url = ask("Pool address (host:port)",
+                  check=lambda v: (bool(re.match(pat, v)), "looks good" if re.match(pat, v) else "use the form host:port"))
         tls = "true" if confirm("Does this pool use TLS/SSL?", default=False) else "false"
         return {"POOL_URL": url, "POOL_TLS": tls, "BACKUP_POOL_URL": "", "BACKUP_POOL_TLS": "true"}
     name, url, tls, _ = mm.POOLS[int(k) - 1]
@@ -294,13 +387,13 @@ def ask_pool(cfg):
 
 
 def worker_check(v):
-    ok = bool(re.match(r"^[A-Za-z0-9_.-]{1,40}$", v))
-    return ok, ("this PC will show up as “%s”" % v) if ok else "use letters, numbers, - _ . (max 40)"
+    ok = bool(re.match(r"^[A-Za-z0-9_.-]{1,24}$", v))
+    return ok, ("this PC will show up as “%s”" % v) if ok else "use letters, numbers, - _ . (max 24)"
 
 
-def write_local(cfg, worker):
+def write_local(worker, laptop):
     local = mm.read_conf_file(mm.LOCAL_CONF)
-    values = {"WORKER_NAME": worker}
+    values = {"WORKER_NAME": worker, "LAPTOP": "1" if laptop else ""}
     if not local.get("NODE_ID"):
         values["NODE_ID"] = mm.new_token(16)
     if not local.get("API_TOKEN"):
@@ -308,84 +401,85 @@ def write_local(cfg, worker):
     mm.save_values(mm.LOCAL_CONF, values)
 
 
-def wizard_new():
+def wizard_new(laptop):
     cfg = mm.load()
     section("2. Your Monero wallet")
     wallet = ask_wallet(cfg["WALLET"] if cfg["ROLE"] == "hub" else "")
-    pool = ask_pool(cfg)
+    pool = ask_pool()
+    payout_note(pool["POOL_URL"], wallet)
     section("3. Name things")
+    name_pat = r"^[A-Za-z0-9 _.'-]{1,30}$"
     group = ask("Group name", cfg["GROUP_NAME"] or "Home miners",
-                lambda v: (bool(re.match(r"^[A-Za-z0-9 _.'-]{1,40}$", v)), "ok" if re.match(r"^[A-Za-z0-9 _.'-]{1,40}$", v)
-                           else "letters, numbers and spaces, max 40"))
+                lambda v: (bool(re.match(name_pat, v)), "ok" if re.match(name_pat, v) else "letters, numbers and spaces, max 30"))
     worker = ask("Name for this PC", cfg["WORKER_NAME"], worker_check)
     section("4. Developer fee")
     note("XMRig, the mining engine, is free software. By default 100% of the rewards go to you.")
     donate = "1" if confirm("Donate 1% of hashrate to the XMRig developers?", default=False) else "0"
 
-    code = cfg["GROUP_CODE"] if cfg["ROLE"] == "hub" and cfg["GROUP_CODE"] else mm.new_group_code()
+    keep = cfg["ROLE"] == "hub" and cfg["GROUP_PIN"] and cfg["GROUP_SECRET"]
+    pin = cfg["GROUP_PIN"] if keep else mm.new_pin()
+    secret = cfg["GROUP_SECRET"] if keep else mm.new_token(32)
+    if mm.lan_ip().startswith("127."):
+        bad_line("This PC doesn't seem to be connected to a network: other PCs won't be able to join.")
+        note("Connect it to your Wi-Fi/router, then run: monmine setup")
     section("Summary")
     print("    Wallet   %s%s%s" % (BOLD, wallet[:12] + "…" + wallet[-12:], RESET))
     print("    Pool     %s" % pool["POOL_URL"])
-    print("    Group    %s  (this PC is the hub other PCs connect to)" % group)
-    print("    This PC  %s" % worker)
+    print("    Group    %s  (this PC is the hub the others join)" % group)
+    print("    This PC  %s%s" % (worker, "  (laptop: cool mode)" if laptop else ""))
     print()
     if not confirm("Start mining with these settings?"):
         return False
-    values = {"ROLE": "hub", "GROUP_NAME": group, "GROUP_CODE": code, "HUB_ADDRS": mm.hub_addresses(),
-              "HUB_PORT": cfg["HUB_PORT"] or "8080", "WALLET": wallet, "DONATE_LEVEL": donate}
+    values = {"ROLE": "hub", "GROUP_NAME": group, "GROUP_PIN": pin, "GROUP_SECRET": secret,
+              "HUB_ADDRS": mm.hub_addresses(), "HUB_PORT": cfg["HUB_PORT"] or "8080",
+              "WALLET": wallet, "DONATE_LEVEL": donate}
     values.update(pool)
     mm.save_values(mm.CONF, values)
-    write_local(cfg, worker)
+    write_local(worker, laptop)
     return True
 
 
-def wizard_join():
+def wizard_join(laptop, hub=None):
     cfg = mm.load()
-    section("2. Find your group's hub")
-    print("    %sLooking for MONMINE on your network…%s" % (DIM, RESET), end="", flush=True)
-    hubs = mm.discover_hubs()
-    print("\r" + " " * 60 + "\r", end="")
-    addr = port = None
-    if hubs:
-        opts = []
-        for i, h in enumerate(hubs[:8]):
-            opts.append((str(i + 1), "%s" % h["name"], "hub %s at %s:%s" % (h["host"], h["addr"], h["port"])))
-        opts.append(("m", "Enter the hub address myself", ""))
-        k = choose(opts, "Which group")
-        if k != "m":
-            h = hubs[int(k) - 1]
-            addr, port = h["addr"], h["port"]
-            if h["host"]:
-                addr += " " + h["host"] + ".local"
+    if hub:
+        addr, port, gname = hub["addr"], hub["port"], hub["name"]
+        if hub.get("host"):
+            addr += " " + hub["host"] + ".local"
     else:
-        note("No hub found automatically (some routers block discovery). Enter it by hand:")
-        note("It's shown on the hub PC under “Add another PC”.")
-    if not addr:
-        addr = ask("Hub address (IP or name, e.g. 192.168.1.20)", cfg["HUB_ADDRS"].split()[0] if cfg["HUB_ADDRS"] else "")
-        port = ask("Hub port", cfg["HUB_PORT"] or "8080")
-    section("3. Group code")
-    note("Find it on the hub PC: run monmine → “Add another PC”.")
+        section("2. Where is your hub PC?")
+        note("On the hub PC, run monmine → “Add another PC”: it shows its address and the PIN.")
+        addr = ask("Hub address (e.g. 192.168.1.20)", cfg["HUB_ADDRS"].split()[0] if cfg["HUB_ADDRS"] else "",
+                   lambda v: (bool(re.match(r"^[A-Za-z0-9.:-]+$", v)), "ok"))
+        port = "8080"
+        if ":" in addr and addr.count(":") == 1:
+            addr, port = addr.split(":")
+        gname = None
+    section("%s. Enter the group PIN" % ("2" if hub else "3"))
+    note("The 4-digit PIN is shown on the hub PC under “Add another PC”.")
     while True:
-        code = mm.normalize_code(ask("Group code (XXXX-XXXX-XXXX)"))
-        trial = dict(cfg, ROLE="member", HUB_ADDRS=addr, HUB_PORT=str(port), GROUP_CODE=code)
-        try:
-            hello = mm.hub_call(trial, "/api/hello")
+        pin = ask("PIN")
+        reply = None
+        for a in addr.split():
+            try:
+                reply = mm.join_hub(a, port, pin)
+                break
+            except mm.JoinError as e:
+                err = str(e)
+                if "can't reach" not in err:
+                    break
+        if reply:
             break
-        except PermissionError:
-            bad_line("That code is wrong. Check it on the hub PC and try again.")
-        except ConnectionError as e:
-            bad_line("Can't reach the hub: %s" % e)
-            note("Is the hub PC on and MONMINE running? Same network?")
+        bad_line(err)
+        if "can't reach" in err:
+            note("Is the hub PC switched on, with MONMINE set up? Are both on the same Wi-Fi/router?")
             if not confirm("Try again?"):
                 return False
-    ok_line("Connected to “%s” (wallet %s, %s)" % (hello["group"], hello["wallet"], hello["pool"]))
-    section("4. This PC")
+    ok_line("Welcome to “%s”! Mining for wallet %s on %s" % (reply["group"], reply["wallet"], reply["pool"]))
+    section("Name this PC")
     worker = ask("Name for this PC", cfg["WORKER_NAME"], worker_check)
-    if not confirm("Join “%s” and start mining?" % hello["group"]):
-        return False
-    mm.save_values(mm.CONF, {"ROLE": "member", "GROUP_NAME": hello["group"], "GROUP_CODE": code,
-                             "HUB_ADDRS": addr, "HUB_PORT": str(port), "WALLET": ""})
-    write_local(cfg, worker)
+    mm.save_values(mm.CONF, {"ROLE": "member", "GROUP_NAME": reply["group"], "GROUP_SECRET": reply["secret"],
+                             "GROUP_PIN": "", "HUB_ADDRS": addr, "HUB_PORT": str(port), "WALLET": ""})
+    write_local(worker, laptop)
     return True
 
 
@@ -393,23 +487,39 @@ def wizard():
     header("%sSetup%s" % (BOLD, RESET))
     if not os.path.exists(mm.CONF):
         shutil.copy(os.path.join(mm.HOME, "monmine.conf.example"), mm.CONF)
-        os.chmod(mm.CONF, 0o600)
-    system_check()
+        try:
+            os.chmod(mm.CONF, 0o600)
+        except OSError:
+            pass
+    laptop = system_check()
+    print("\n    %sLooking for a MONMINE group on your network…%s" % (DIM, RESET), end="", flush=True)
+    hubs = [h for h in mm.discover_hubs() if not (mm.configured() and mm.load()["ROLE"] == "hub"
+                                                   and h["addr"] in (mm.lan_ip(), "127.0.0.1"))]
+    print("\r" + " " * 60 + "\r", end="")
     section("How should this PC mine?")
-    k = choose([
-        ("1", "Start a new mining group", "First PC: enter your wallet. This PC becomes the hub the others join."),
-        ("2", "Join my existing group", "You already set up MONMINE on another PC: just enter its group code."),
-        ("q", "Quit", ""),
-    ])
+    opts = []
+    for i, h in enumerate(hubs[:5]):
+        opts.append((str(i + 1), "Join “%s”" % h["name"], "found on your network (hub: %s)" % (h["host"] or h["addr"])))
+    if hubs:
+        ok_line("Found %d group%s on your network!" % (len(hubs), "" if len(hubs) == 1 else "s"))
+    opts.append(("n", "Start a new mining group", "first PC: you enter your wallet, others join this one"))
+    opts.append(("j", "Join a group by address", "if your hub PC wasn't found automatically"))
+    opts.append(("q", "Quit", ""))
+    k = choose(opts)
     if k == "q":
         return False
-    done = wizard_new() if k == "1" else wizard_join()
+    if k == "n":
+        done = wizard_new(laptop)
+    elif k == "j":
+        done = wizard_join(laptop)
+    else:
+        done = wizard_join(laptop, hubs[int(k) - 1])
     if not done:
         print("\n  Nothing was changed.")
         return False
     section("Installing")
     if run_bin("install") != 0:
-        bad_line("Installation failed (see the messages above). Fix it and run: monmine setup")
+        bad_line("Installation didn't finish (see the messages above). Fix it and run: monmine setup")
         sys.exit(1)
     finished()
     return True
@@ -418,8 +528,8 @@ def wizard():
 def finished():
     cfg = mm.load()
     header("%s%sYou're mining!%s" % (GREEN, BOLD, RESET), frame=2)
-    print("  This PC mines in the background, starts by itself after a reboot, and")
-    print("  never sleeps. Type %smonmine%s any time to see the dashboard." % (BOLD, RESET))
+    print("  This PC mines in the background, starts by itself after a restart, and")
+    print("  keeps going until you stop it. Type %smonmine%s any time to watch.\n" % (BOLD, RESET))
     if cfg["ROLE"] == "hub":
         show_code(cfg, title=False)
     pause()
@@ -428,147 +538,272 @@ def finished():
 def show_code(cfg, title=True):
     if title:
         header("%sAdd another PC%s" % (BOLD, RESET))
-    ip = cfg["HUB_ADDRS"].split()[0] if cfg["HUB_ADDRS"] else mm.lan_ip()
-    if cfg["ROLE"] == "hub":
-        ip = mm.lan_ip()
-    print()
-    box = ["GROUP CODE", "", "  %s  " % cfg["GROUP_CODE"], ""]
-    w = 34
-    print("    %s╭%s╮%s" % (ORANGE, "─" * w, RESET))
-    for i, line in enumerate(box):
-        style = BOLD + ORANGE if i == 2 else DIM
-        print("    %s│%s%s%s%s%s│%s" % (ORANGE, RESET, style, line.center(w), RESET, ORANGE, RESET))
-    print("    %s╰%s╯%s" % (ORANGE, "─" * w, RESET))
+    if cfg["ROLE"] != "hub":
+        print("  The PIN is shown on the hub PC. Run %smonmine%s there → “Add another PC”." % (BOLD, RESET))
+        return
+    ip = mm.lan_ip()
+    print("  %sGROUP PIN%s" % (DIM, RESET))
+    for row in big_pin(cfg["GROUP_PIN"]):
+        print("    " + ORANGE + BOLD + row + RESET)
     print("""
-  %sOn each other PC%s (same network):
-    %sMac / Linux:%s  git clone https://github.com/ArhaanDev24/MONMINE && cd MONMINE && ./monmine
+  %sOn each other PC%s (connected to the same Wi-Fi/router):
+    %sMac / Linux:%s  open Terminal and run:
+                  git clone https://github.com/ArhaanDev24/MONMINE && cd MONMINE && ./monmine
+                  %s(or download the ZIP and double-click MONMINE.command)%s
     %sWindows:%s      download MONMINE (Code → Download ZIP), unzip, double-click %smonmine.cmd%s
-  Choose “Join my existing group” and type the code above.
-  If it isn't found automatically, the hub address is %s%s%s port %s.
+  It finds this group by itself: choose %sJoin “%s”%s and type the PIN.
+  %sNot found automatically? Join by address: %s%s
 
-  %sWeb dashboard:%s http://%s:%s  (sign in with the group code)
-""" % (BOLD, RESET, BOLD, RESET, BOLD, RESET, BOLD, RESET, BOLD, ip, RESET, cfg["HUB_PORT"],
+  %sWeb dashboard:%s http://%s:%s  (any phone/PC on your network, PIN to sign in)
+""" % (BOLD, RESET, BOLD, RESET, DIM, RESET, BOLD, RESET, BOLD, RESET, BOLD, cfg["GROUP_NAME"], RESET,
+       DIM, ip + ("" if cfg["HUB_PORT"] == "8080" else ":" + cfg["HUB_PORT"]), RESET,
        BOLD, RESET, ip, cfg["HUB_PORT"]))
 
 
-# ── live dashboard ───────────────────────────────────────────────────────────
-def fetch(cfg):
+# ═════════════════════════════════════════════════════════════════════════════
+#  DASHBOARD
+# ═════════════════════════════════════════════════════════════════════════════
+def fetch(cfg, timeout=2):
     try:
-        return mm.hub_call(cfg, "/api/stats", timeout=4), None
+        return mm.hub_call(cfg, "/api/stats", timeout=timeout), None
     except PermissionError:
-        return None, "the hub rejected this PC's group code — run: monmine setup"
+        return None, "the hub doesn't recognise this PC: run monmine → Setup again"
     except Exception as e:
         return None, str(e)
 
 
-def bar(value, maximum, width):
-    if maximum <= 0:
-        return DIM + "·" * width + RESET
-    n = int(round(width * min(1.0, value / maximum)))
-    return ORANGE + "█" * n + RESET + DIM + "·" * (width - n) + RESET
+def local_snapshot(cfg):
+    """What this PC knows by itself when the hub can't be reached."""
+    st = mm.read_json(os.path.join(mm.RUN_DIR, "local_stats.json"), {}) or {}
+    fresh = st and time.time() - st.get("at", 0) < 60
+    hr = st.get("hashrate", [0, 0, 0]) if fresh else [0, 0, 0]
+    node = {"id": mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID", "me"), "name": cfg["WORKER_NAME"],
+            "os": mm.os_label(), "online": bool(fresh), "mining": bool(fresh), "laptop": cfg.get("LAPTOP") == "1",
+            "battery": False, "status": "digging (hub offline)" if fresh else "not running", "hashrate": hr,
+            "shares_good": st.get("shares_good", 0), "shares_total": st.get("shares_total", 0),
+            "uptime": st.get("uptime", 0), "threads": st.get("threads", 0), "cpu": mm.cpu_name(), "xmr_day": None,
+            "outfit": pixel.outfit_index(mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID", "me"))}
+    return node
 
 
-def render_dashboard(cfg, data, err, frame, notice=""):
+def miner_state(n, group_mining):
+    if not n["online"]:
+        return "sleep"
+    if not group_mining or not n["mining"] or n.get("battery"):
+        return "sit"
+    return "up"
+
+
+class Scene:
+    """Keeps track of who is on screen so new PCs walk in."""
+    def __init__(self):
+        self.seen = None
+        self.walk = {}
+        self.banners = []    # (until, text)
+        self.last_event = 0
+
+    def update(self, data):
+        now = time.time()
+        if self.seen is None:
+            self.seen = set(n["id"] for n in data["nodes"])
+            self.last_event = data.get("now", now)
+        for n in data["nodes"]:
+            if n["id"] not in self.seen:
+                self.seen.add(n["id"])
+                self.walk[n["id"]] = 0.0
+                self.banners.append((now + 7, "⛏  %s joined the dig!" % n["name"]))
+        for e in data.get("events", []):
+            if e["t"] > self.last_event:
+                self.last_event = e["t"]
+                if e["kind"] in ("share", "payout"):
+                    self.banners.append((now + 8, ("🥔 " if e["kind"] == "share" else "💰 ") + e["text"]))
+
+    def miners(self, data):
+        out = []
+        for n in data["nodes"]:
+            w = self.walk.get(n["id"], 1.0)
+            if w < 1.0:
+                self.walk[n["id"]] = min(1.0, w + 0.08)
+            rate = mm.fmt_hr(n["hashrate"][0] or n["hashrate"][1]) if n["online"] else "offline"
+            if n.get("battery"):
+                rate = "🔋 resting"
+            elif n["online"] and not data["mining"]:
+                rate = "napping"
+            out.append({"id": n["id"], "name": n["name"], "state": miner_state(n, data["mining"]),
+                        "outfit": n.get("outfit", pixel.outfit_index(n["id"])),
+                        "walk": w, "label": "%s\n%s" % (n["name"], rate)})
+        return out
+
+    def banner(self):
+        now = time.time()
+        self.banners = [b for b in self.banners if b[0] > now]
+        return self.banners[-1][1] if self.banners else ""
+
+
+def render_dashboard(data, err, frame, scene, notice="", demo=False):
     width, height = term_size()
     mining = bool(data and data["mining"])
-    sub = ""
-    if data:
-        sub = "%s%s%s  ·  %s" % (BOLD, data["group"], RESET,
-                                 (GREEN + "● mining" if mining else GOLD + "● paused") + RESET)
-    header(sub, frame=frame, mining=mining or not data)
     out = []
-    if err:
-        out.append("  %s✘ Can't reach the hub:%s %s" % (RED, RESET, err))
-        out.append("  %sThis PC keeps mining with its last settings. Is the hub PC on?%s" % (DIM, RESET))
+    # title bar
+    state = (GREEN + "● digging" if mining else GOLD + "● paused") + RESET if data else RED + "● hub unreachable" + RESET
+    title = "%s%s MONMINE %s %s%s%s  %s" % ("\033[48;5;208m\033[38;5;16m" if COLOR else "", BOLD, RESET,
+                                         BOLD, data["group"] if data else "", RESET, state)
+    if demo:
+        title += "   %s(demo — pretend PCs, nothing is mining)%s" % (DIM, RESET)
+    out.append(title)
+    out.append("")
     if data:
+        scene.update(data)
+        banner = scene.banner()
+        if pixels_ok():
+            for line in pixel.scene(scene.miners(data), frame, width - 2, mining=mining):
+                out.append(center(line, width))
+        else:
+            for line in art.frame(frame, mining):
+                out.append("  " + color_art(line))
+        out.append(center("%s%s%s" % (ORANGE + BOLD, banner, RESET), width) if banner else "")
         t = data["total"]
         bal = data.get("balance")
         cards = [
             ("HASHRATE", mm.fmt_hr(t[1] or t[0])),
-            ("PCS ONLINE", "%d / %d" % (data["online"], len(data["nodes"]))),
-            ("SHARES", str(sum(n.get("shares_good") or 0 for n in data["nodes"]))),
-            ("PENDING", ("%.6f XMR" % bal["pending_xmr"]) if bal else "n/a"),
+            ("PCS DIGGING", "%d / %d" % (sum(1 for n in data["nodes"] if n["mining"]), len(data["nodes"]))),
+            ("EST. PER DAY", mm.fmt_xmr(data.get("xmr_day"))),
+            ("PENDING", mm.fmt_xmr(bal["pending_xmr"]) if bal else "n/a"),
         ]
-        out.append("  " + "   ".join("%s%-12s%s" % (DIM, c[0], RESET) for c in cards))
-        out.append("  " + "   ".join("%s%s%-12s%s" % (BOLD, ORANGE, c[1], RESET) for c in cards))
-        out.append("  %swallet %s  ·  pool %s%s" % (DIM, data["wallet"], data["pool"], RESET))
+        out.append("  " + "  ".join("%s%-15s%s" % (DIM, c[0], RESET) for c in cards))
+        out.append("  " + "  ".join("%s%s%-15s%s" % (BOLD, ORANGE, c[1], RESET) for c in cards))
+        out.append("  %swallet %s · pool %s%s" % (DIM, data["wallet"], data["pool"], RESET))
         out.append("")
-        out.append("  %s%-18s %-6s %11s %11s %9s  %-10s %s%s" % (DIM, "PC", "OS", "NOW", "15 MIN", "SHARES", "UPTIME", "STATUS", RESET))
-        mx = max([n["hashrate"][1] or n["hashrate"][0] for n in data["nodes"]] + [1])
+        wide = width >= 96
+        hdr = "  %s  %-16s %11s %11s %9s  %s%s" % (DIM, "PC", "NOW", "15 MIN", "SHARES",
+                                                  "STATUS" if not wide else "UPTIME     STATUS", RESET)
+        out.append(hdr)
         for n in data["nodes"]:
             dot = (GREEN + "●" if n["mining"] else GOLD + "●" if n["online"] else RED + "●") + RESET
             hr_now = n["hashrate"][0] or n["hashrate"][1]
-            out.append("  %s %-16s %-6s %11s %11s %9s  %-10s %s" % (
-                dot, (n["name"] or "?")[:16], (n["os"] or "")[:6], mm.fmt_hr(hr_now), mm.fmt_hr(n["hashrate"][2]),
-                "%d/%d" % (n.get("shares_good") or 0, n.get("shares_total") or 0),
-                mm.fmt_uptime(n["uptime"]) if n["online"] else "–", DIM + (n["status"] or "")[:40] + RESET))
-            out.append("    " + bar(n["hashrate"][1] or n["hashrate"][0], mx, 30))
+            status = ("🔋 " if n.get("battery") else "") + (n["status"] or "")
+            row = "  %s %-16s %11s %11s %9s  " % (
+                dot, (n["name"] or "?")[:16], mm.fmt_hr(hr_now), mm.fmt_hr(n["hashrate"][2]),
+                "%d/%d" % (n.get("shares_good") or 0, n.get("shares_total") or 0))
+            if wide:
+                row += "%-10s " % (mm.fmt_uptime(n["uptime"]) if n["online"] else "–")
+            out.append(row + DIM + status + RESET)
         if not data["nodes"]:
             out.append("  %sNo PCs have checked in yet (give it ~15 seconds).%s" % (DIM, RESET))
+        if data.get("join_locked"):
+            out.append("  %s⚠ Too many wrong PINs were tried: joining is paused for up to an hour.%s" % (GOLD, RESET))
+    if err:
+        out.append("  %s✘ Can't reach the hub:%s %s" % (RED, RESET, err))
+        out.append("  %sThis PC keeps mining with its last settings. Is the hub PC switched on?%s" % (DIM, RESET))
     out.append("")
     if notice:
         out.append("  " + notice)
     toggle = "stop all" if mining else "start all"
-    out.append("  %s[G]%s %s   %s[A]%s add a PC   %s[R]%s refresh   %s[Q]%s back" % (
-        ORANGE, RESET, toggle, ORANGE, RESET, ORANGE, RESET, ORANGE, RESET))
-    used = art.ART_HEIGHT + 2
-    for line in out[: max(3, height - used - 1)]:
-        print(cut(line, width - 1))
+    keys = [("G", toggle), ("A", "add a PC"), ("R", "refresh"), ("Q", "back")]
+    out.append("  " + "   ".join("%s[%s]%s %s" % (ORANGE, k, RESET, v) for k, v in keys))
+    home()
+    lines = [cut(l, width - 1) + "\033[K" for l in out[: max(5, height - 1)]]
+    sys.stdout.write("\n".join(lines) + "\033[J")
     sys.stdout.flush()
 
 
-def dashboard(cfg):
+def dashboard(cfg, demo_source=None):
     if not TTY:
         return status(cfg)
     cursor(False)
+    clear()
     frame, data, err, last, notice = 0, None, None, 0, ""
+    scene = Scene()
     try:
         with RawInput() as r:
             while True:
                 if time.time() - last > 4:
-                    data, err = fetch(cfg)
+                    if demo_source:
+                        data, err = demo_source(), None
+                    else:
+                        data, err = fetch(cfg)
                     last = time.time()
-                render_dashboard(cfg, data, err, frame, notice)
+                render_dashboard(data, err, frame, scene, notice, demo=bool(demo_source))
                 frame += 1
-                k = r.key(0.45)
+                k = r.key(0.4)
                 if not k:
                     continue
                 k = k.lower()
                 if k in ("q", "\033"):
-                    return
+                    return 0
                 if k == "r":
                     last = 0
-                if k == "a":
+                if k == "a" and not demo_source:
                     cursor(True)
                     show_code(cfg)
                     pause()
                     cursor(False)
-                if k == "g" and data:
+                    clear()
+                if k == "g" and data and not demo_source:
                     want = not data["mining"]
                     try:
                         mm.hub_call(cfg, "/api/control", {"mining": want})
                         notice = "%sAll PCs will %s within ~15 seconds.%s" % (
-                            GREEN, "start mining" if want else "stop mining", RESET)
+                            GREEN, "start digging" if want else "stop and rest", RESET)
                     except Exception as e:
                         notice = "%s%s%s" % (RED, e, RESET)
                     last = 0
     finally:
         cursor(True)
+        clear()
+
+
+class Demo:
+    """Pretend group for `monmine demo`: a Mac hub, then a Mac mini and an HP
+    laptop join; the laptop goes on battery for a bit."""
+    def __init__(self):
+        self.t0 = time.time()
+
+    def node(self, nid, name, os_, hr, t, **kw):
+        n = {"id": nid, "name": name, "os": os_, "online": True, "mining": True, "laptop": False, "battery": False,
+             "status": "digging", "hashrate": [hr, hr * 0.98, hr * 0.97], "shares_good": int(t // 9),
+             "shares_total": int(t // 9), "uptime": t, "threads": 8, "cpu": "", "outfit": pixel.outfit_index(nid),
+             "xmr_day": None, "first_seen": 0}
+        n.update(kw)
+        return n
+
+    def __call__(self):
+        t = time.time() - self.t0
+        net = {"difficulty": 6.8e11, "reward": 0.6}
+        nodes = [self.node("hub-mac", "My-Mac", "macOS", 2450 + 40 * (int(t) % 3), t)]
+        if t > 6:
+            nodes.append(self.node("mini-2", "Mac-mini", "macOS", 2610, t - 6))
+        if t > 14:
+            on_batt = 30 < t < 45
+            nodes.append(self.node("hp-lap", "HP-Laptop", "Windows", 0 if on_batt else 1720, t - 14, laptop=True,
+                                   battery=on_batt, mining=not on_batt,
+                                   status="resting: on battery (plug in to mine)" if on_batt else "digging · cool laptop mode"))
+        for i, n in enumerate(nodes):
+            n["outfit"] = i
+        total = [sum(n["hashrate"][i] for n in nodes) for i in range(3)]
+        events = [{"t": self.t0 + 25, "kind": "share", "text": "First share found by Mac-mini! The potato cracks."}] if t > 25 else []
+        return {"group": "Home miners", "mining": True, "nodes": nodes, "total": total, "online": len(nodes),
+                "wallet": "44AFFq…QBEP3A", "pool": "pool.supportxmr.com:443",
+                "balance": {"pending_xmr": 0.000012 * t / 10, "paid_xmr": 0, "pool": "SupportXMR", "hashrate": total[2]},
+                "xmr_day": mm.xmr_per_day(total[2], net), "events": events, "join_locked": False, "now": self.t0}
 
 
 def status(cfg):
-    data, err = fetch(cfg)
+    data, err = fetch(cfg, timeout=4)
     if err:
-        print("hub unreachable: %s" % err)
+        me = local_snapshot(cfg)
+        print("hub unreachable (%s)" % err)
+        print("this PC: %s, %s" % (me["status"], mm.fmt_hr(me["hashrate"][0])))
         return 1
-    print("%s — %s — %s across %d/%d PCs" % (data["group"], "mining" if data["mining"] else "PAUSED",
-                                            mm.fmt_hr(data["total"][1] or data["total"][0]),
-                                            data["online"], len(data["nodes"])))
+    print("%s — %s — %s across %d/%d PCs — est. %s per day" % (
+        data["group"], "digging" if data["mining"] else "PAUSED", mm.fmt_hr(data["total"][1] or data["total"][0]),
+        data["online"], len(data["nodes"]), mm.fmt_xmr(data.get("xmr_day"))))
     for n in data["nodes"]:
         print("  %-20s %-8s %12s  %s" % (n["name"], "online" if n["online"] else "OFFLINE",
                                          mm.fmt_hr(n["hashrate"][1] or n["hashrate"][0]), n["status"]))
     if data.get("balance"):
-        print("pending balance: %.6f XMR (paid %.6f)" % (data["balance"]["pending_xmr"], data["balance"]["paid_xmr"]))
+        print("pending balance: %s (paid so far %s)" % (mm.fmt_xmr(data["balance"]["pending_xmr"]),
+                                                       mm.fmt_xmr(data["balance"]["paid_xmr"])))
     return 0
 
 
@@ -587,96 +822,154 @@ def change_wallet(cfg):
     if cfg["ROLE"] != "hub":
         print("  The wallet is managed on the hub PC. Run %smonmine%s there → “Wallet & pool”." % (BOLD, RESET))
         pause()
-        return
+        return 0
     print("  Current wallet: %s%s%s" % (BOLD, cfg["WALLET"], RESET))
-    print("  Current pool:   %s" % cfg["POOL_URL"])
-    print("\n  Every PC in the group switches automatically within ~15 seconds.\n")
-    k = choose([("w", "Change wallet", ""), ("p", "Change pool", ""), ("b", "Back", "")])
+    print("  Current pool:   %s\n" % cfg["POOL_URL"])
+    print("  Every PC in the group switches automatically within ~15 seconds.\n")
+    k = choose([("w", "Change wallet", ""), ("p", "Change pool", ""), ("h", "Wallet help", "how to get a Monero wallet"),
+                ("b", "Back", "")])
     if k == "w":
         wallet = ask_wallet()
         if confirm("Send all future earnings to this new wallet?"):
             mm.save_values(mm.CONF, {"WALLET": wallet})
             ok_line("Saved.")
     elif k == "p":
-        mm.save_values(mm.CONF, ask_pool(cfg))
+        pool = ask_pool()
+        mm.save_values(mm.CONF, pool)
+        payout_note(pool["POOL_URL"], cfg["WALLET"])
         ok_line("Saved.")
+    elif k == "h":
+        show_wallet_help()
     if k != "b":
         pause()
+    return 0
 
 
-# ── main menu ────────────────────────────────────────────────────────────────
+def settings_menu(cfg):
+    header("%sSettings%s" % (BOLD, RESET))
+    opts = []
+    if cfg["ROLE"] == "hub":
+        opts.append(("p", "Change the group PIN", "current: %s (PCs that already joined keep working)" % cfg["GROUP_PIN"]))
+        opts.append(("o", "Remove offline PCs from the list", ""))
+    if cfg.get("LAPTOP") == "1":
+        cool = mm.laptop_cool(cfg)
+        opts.append(("l", "Laptop mode: %s" % ("COOL" if cool else "FULL SPEED"),
+                     "switch to %s" % ("full speed when plugged in (runs hot)" if cool else "cool (~half CPU, quiet)")))
+    opts += [("t", "Tune for max speed", "benchmark thread counts (~5 min)"),
+             ("u", "Update MONMINE", ""), ("s", "Run setup again", "create or join a different group"),
+             ("x", "Uninstall MONMINE from this PC", ""), ("b", "Back", "")]
+    k = choose(opts)
+    if k == "p":
+        pin = mm.new_pin()
+        mm.save_values(mm.CONF, {"GROUP_PIN": pin})
+        ok_line("New PIN: %s" % pin)
+        pause()
+    elif k == "o":
+        try:
+            mm.hub_call(cfg, "/api/control", {"forget_offline": True})
+            ok_line("Offline PCs removed (they reappear if they come back online).")
+        except Exception as e:
+            bad_line(str(e))
+        pause()
+    elif k == "l":
+        mm.save_values(mm.LOCAL_CONF, {"LAPTOP_MODE": "full" if mm.laptop_cool(cfg) else "cool"})
+        ok_line("Saved. The miner restarts with the new mode within ~15 seconds.")
+        pause()
+    elif k == "t":
+        run_bin("tune")
+        pause()
+    elif k == "u":
+        run_bin("update")
+        pause()
+    elif k == "s":
+        wizard()
+    elif k == "x":
+        if confirm("Really stop mining and uninstall MONMINE from this PC?", default=False):
+            run_bin("uninstall")
+            sys.exit(0)
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  MAIN MENU
+# ═════════════════════════════════════════════════════════════════════════════
 def menu():
     while True:
         cfg = mm.load()
         data, err = fetch(cfg)
-        me = None
         local_id = mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID")
+        me = next((n for n in data["nodes"] if n["id"] == local_id), None) if data else local_snapshot(cfg)
+        clear()
+        width, height = term_size()
+        for l in logo_lines():
+            print(" " + l)
         if data:
-            me = next((n for n in data["nodes"] if n["id"] == local_id), None)
             line = "%s%s%s · %s · %s" % (BOLD, data["group"], RESET, mm.fmt_hr(data["total"][1] or data["total"][0]),
-                                        (GREEN + "mining" if data["mining"] else GOLD + "paused") + RESET)
+                                        (GREEN + "digging" if data["mining"] else GOLD + "paused") + RESET)
+            if data.get("xmr_day"):
+                line += " · est. %s/day" % mm.fmt_xmr(data["xmr_day"])
         else:
             line = "%s%s%s · %shub unreachable%s" % (BOLD, cfg["GROUP_NAME"], RESET, RED, RESET)
-        header(line, frame=0, mining=bool(data and data["mining"]))
-        here = ("%smining%s" % (GREEN, RESET) if me and me["mining"] else
-                "%s%s%s" % (GOLD, me["status"], RESET) if me and me["online"] else "%snot running%s" % (RED, RESET))
-        print("  This PC: %s%s%s (%s) — %s\n" % (BOLD, cfg["WORKER_NAME"], RESET, cfg["ROLE"], here))
+        print("  " + line)
+        if data and pixels_ok() and height >= 40:
+            sc = Scene()
+            for l in pixel.scene(sc.miners(data), 0, width - 2, mining=data["mining"]):
+                print(center(l, width))
+        else:
+            print()
+        if me and me.get("battery"):
+            here = "%s🔋 resting on battery (plug in to mine)%s" % (GOLD, RESET)
+        elif me and me["mining"]:
+            here = "%sdigging%s" % (GREEN, RESET)
+        elif me and me["online"]:
+            here = "%s%s%s" % (GOLD, me["status"], RESET)
+        else:
+            here = "%snot running%s" % (RED, RESET)
+        role = "hub" if cfg["ROLE"] == "hub" else "member"
+        print("  This PC: %s%s%s (%s%s) — %s\n" % (BOLD, cfg["WORKER_NAME"], RESET, role,
+                                                 ", laptop" if cfg.get("LAPTOP") == "1" else "", here))
+        group_on = bool(data and data["mining"])
         opts = [
-            ("d", "Live dashboard", ""),
-            ("a", "Add another PC", "show the group code"),
-            ("g", "Stop mining on all PCs" if data and data["mining"] else "Start mining on all PCs", ""),
+            ("d", "Live dashboard", "watch every PC dig"),
+            ("a", "Add another PC", "show the PIN" if cfg["ROLE"] == "hub" else ""),
+            ("g", "Stop mining on all PCs" if group_on else "Start mining on all PCs", ""),
             ("s", "Stop this PC" if me and me["online"] else "Start this PC", ""),
-            ("w", "Wallet & pool", ""),
-            ("t", "Tune for max speed", "benchmark thread counts (~5 min)"),
+            ("w", "Wallet & pool", "where your earnings go"),
             ("l", "Logs", ""),
-            ("u", "Update MONMINE", ""),
-            ("x", "Setup again / uninstall", ""),
+            ("x", "Settings", "PIN, laptop mode, tune, update, uninstall"),
             ("q", "Quit", "mining continues in the background"),
         ]
         k = choose(opts)
         if k == "q":
             clear()
-            return
+            return 0
         if k == "d":
             dashboard(cfg)
         elif k == "a":
             show_code(cfg)
             pause()
         elif k == "g":
-            group_control(cfg, not (data and data["mining"]))
+            group_control(cfg, not group_on)
             time.sleep(1.5)
         elif k == "s":
             run_bin("stop" if me and me["online"] else "start")
             time.sleep(1.5)
         elif k == "w":
             change_wallet(cfg)
-        elif k == "t":
-            run_bin("tune")
-            pause()
         elif k == "l":
             try:
                 run_bin("logs")
             except KeyboardInterrupt:
                 pass
-        elif k == "u":
-            run_bin("update")
-            pause()
         elif k == "x":
-            header("%sSetup again / uninstall%s" % (BOLD, RESET))
-            kk = choose([("s", "Run setup again", "create or join a different group"),
-                         ("u", "Uninstall MONMINE from this PC", "stops mining and removes the service"),
-                         ("b", "Back", "")])
-            if kk == "s":
-                wizard()
-            elif kk == "u" and confirm("Really stop mining and uninstall?", default=False):
-                run_bin("uninstall")
-                return
+            settings_menu(cfg)
 
 
 def main():
     args = sys.argv[1:]
     cmd = args[0] if args else ""
     try:
+        if cmd == "demo":
+            return dashboard(mm.load(), demo_source=Demo())
         if cmd == "setup" or (not mm.configured() and cmd in ("", "dashboard", "code", "wallet")):
             if not TTY and cmd != "setup":
                 print("MONMINE is not set up yet. Run 'monmine' in a terminal.")

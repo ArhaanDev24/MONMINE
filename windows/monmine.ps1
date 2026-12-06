@@ -93,6 +93,7 @@ function Ensure-Python {
   Step "Installing Python (MONMINE's interface and background service use it)"
   $installed = $false
   if (Get-Command winget -ErrorAction SilentlyContinue) {
+    Step "Using winget (this can take a few minutes)…"
     try {
       winget install -e --id Python.Python.3.12 --scope machine --silent --accept-package-agreements --accept-source-agreements | Out-Null
       $installed = $true
@@ -137,6 +138,7 @@ function Install-Xmrig {
   if (-not $expected -or $expected -ne $actual) { Die "Checksum mismatch for $zip - not installing." }
   Ok "Checksum verified"
   Expand-Archive (Join-Path $tmp $zip) -DestinationPath $tmp -Force
+  Get-Process xmrig -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $XmrigExe } | Stop-Process -Force
   Copy-Item (Join-Path $tmp "xmrig-$ver\*") $BinDir -Force   # xmrig.exe + WinRing0 driver (MSR boost)
   Remove-Item -Recurse -Force $tmp
   Set-LocalValue "MIN_DONATE" "1"   # the official binary has a 1% minimum dev fee
@@ -177,13 +179,38 @@ function Add-ToPath {
   }
 }
 
+function Set-PrivateNetwork {
+  # Windows blocks PCs from finding each other on networks marked "Public".
+  try {
+    $public = @(Get-NetConnectionProfile -ErrorAction Stop | Where-Object { $_.NetworkCategory -eq "Public" })
+  } catch { return }
+  if ($public.Count -eq 0) { return }
+  Write-Host ""
+  Warn "Your network '$($public[0].Name)' is set to Public, which stops your PCs from finding each other."
+  $ans = Read-Host "  Switch it to Private? Recommended for your home Wi-Fi (Y/n)"
+  if ($ans -eq "" -or $ans -match "^[yY]") {
+    foreach ($p in $public) { Set-NetConnectionProfile -InterfaceIndex $p.InterfaceIndex -NetworkCategory Private }
+    Ok "Network set to Private"
+  } else {
+    Warn "Left as Public: if PCs can't connect, change it in Settings > Network > Properties > Private."
+  }
+}
+
 function Cmd-Install {
   $c = Read-Conf
   New-Item -ItemType Directory -Force $LogDir | Out-Null
   Install-Xmrig
-  Step "Power: never sleep or hibernate while plugged in"
+  Step "Power: never sleep or hibernate while plugged in (battery settings unchanged)"
   powercfg /change standby-timeout-ac 0 | Out-Null
   powercfg /change hibernate-timeout-ac 0 | Out-Null
+  if ($c.LAPTOP -eq "1") {
+    # Closing the lid does nothing while charging, so the laptop keeps mining.
+    # On battery the lid works as before (and MONMINE rests on battery anyway).
+    Step "Laptop: keeps mining with the lid closed while plugged in"
+    powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0 | Out-Null
+    powercfg /setactive SCHEME_CURRENT | Out-Null
+  }
+  Set-PrivateNetwork
   if ($c.ROLE -eq "hub") {
     Step "Firewall: allowing other PCs to reach this hub"
     Get-NetFirewallRule -DisplayName "MONMINE hub*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
@@ -191,7 +218,6 @@ function Cmd-Install {
       -Action Allow -Profile Private, Domain | Out-Null
     New-NetFirewallRule -DisplayName "MONMINE hub discovery (UDP)" -Direction Inbound -Protocol UDP -LocalPort 18089 `
       -Action Allow -Profile Private, Domain | Out-Null
-    Warn "If other PCs can't find this hub, set this network to 'Private' in Windows Settings > Network."
   }
   Register-Daemon
   Cmd-Start
@@ -274,6 +300,10 @@ function Cmd-Uninstall {
   $path = [Environment]::GetEnvironmentVariable("Path", "Machine")
   [Environment]::SetEnvironmentVariable("Path", (($path -split ";") | Where-Object { $_ -and $_ -ne $Root }) -join ";", "Machine")
   try { Remove-MpPreference -ExclusionPath $Root } catch {}
+  if ((Read-Conf).LAPTOP -eq "1") {   # lid closes = sleep again while charging
+    powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 1 | Out-Null
+    powercfg /setactive SCHEME_CURRENT | Out-Null
+  }
   Ok "MONMINE removed from this PC. Delete the $Root folder to remove everything."
 }
 

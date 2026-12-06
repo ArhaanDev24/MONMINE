@@ -15,11 +15,13 @@
 
 # MONMINE
 
-MONMINE turns every computer you own (Mac, Linux or Windows, including old ones) into a Monero miner, and all of them pay into **one wallet**. You set up the wallet once on the first PC. Every other PC joins with a short group code.
+MONMINE turns every computer you own (Mac, Windows or Linux, old ones too) into a Monero miner, and they all pay into **one wallet**. You set up the first PC (the **hub**). Every other PC joins with a **4‑digit PIN**.
 
-## Start: first PC
+![Every PC that joins becomes another miner hitting the potato](docs/img/potato.gif)
 
-**Mac / Linux:**
+## 1. First PC: start a group
+
+**Mac:** download the repo (**Code → Download ZIP**, or `git clone`) and double-click **`MONMINE.command`**. You can also run it in Terminal:
 
 ```bash
 git clone https://github.com/ArhaanDev24/MONMINE
@@ -29,37 +31,76 @@ git clone https://github.com/ArhaanDev24/MONMINE
 cd MONMINE && ./monmine
 ```
 
-**Windows:** on GitHub, click **Code → Download ZIP**, unzip it, and double-click **`monmine.cmd`**.
+**Windows:** **Code → Download ZIP**, unzip, double-click **`monmine.cmd`**, and click *Yes* on the one admin prompt.
 
-The setup wizard opens in the terminal:
+**Linux:** same as Mac (`./monmine`).
 
-1. It checks the PC (64-bit CPU and how much RAM it has).
-2. Choose **"Start a new mining group"**.
-3. Paste your **Monero wallet address**. MONMINE verifies the address's built-in checksum, so a typo can't send your earnings to a wrong address. If you don't have a wallet yet, the wizard tells you where to get one (Cake Wallet, Feather, Monero GUI).
-4. Pick a pool. SupportXMR is recommended. Then name the group and the PC.
-5. MONMINE installs itself and starts mining. It shows your **group code**, for example `7KQ2-X9FD-3PLA`.
+The setup opens in the terminal:
 
-## More PCs: join the group
+1. It checks the PC: CPU, RAM, and whether it's a laptop.
+2. Choose **[N] Start a new mining group**.
+3. Paste your **Monero wallet address**. If you don't have one, press **H** for a step-by-step guide (Cake Wallet on your phone, or Feather Wallet on a computer). MONMINE checks the address's checksum, so a typo can't send your money to the wrong address.
+4. Pick a pool (SupportXMR is recommended) and give the PC a name.
+5. MONMINE installs itself and starts mining. It shows your **group PIN** in big digits, for example **`4827`**.
 
-On each other PC on the same network, run the same command (`./monmine`, or `monmine.cmd` on Windows) and choose **"Join my existing group"**. MONMINE finds the first PC on the network automatically, so you only type the group code. That's all: the PC receives the wallet and pool settings from the group and starts mining.
+![Wallet help](docs/img/wallet-help.png)
 
-After setup, typing `monmine` from anywhere opens the menu.
+## 2. Every other PC: join with the PIN
 
-## What you get
+Run MONMINE the same way on the next PC. Use the same Wi‑Fi or network as the hub. The first option is already filled in:
 
-- **A terminal UI:** a setup wizard, a menu, and a live dashboard with every PC's hashrate, shares, uptime and your pending balance. The ASCII miner keeps hitting the potato while you mine, and takes a nap on it when mining is paused.
-- **A web dashboard** at `http://<first-PC>:8080`. Sign in with the group code. It has a button that starts or stops all mining.
-- **One switch for the whole group.** "Stop mining on all PCs" pauses every PC within about 15 seconds, and they stay paused until you start them again, including after reboots. You can also stop just one PC.
-- **Change the wallet once.** If you change the wallet or pool on the first PC (the hub), every PC switches by itself.
-- **Mining keeps going if the hub is off.** PCs keep mining with the last settings they received.
-- **Runs at boot without anyone logging in,** restarts if XMRig crashes, and stops the PC from sleeping.
+```
+[1] Join "Home miners"  (found on your network)
+```
+
+Press **1**, type the **4‑digit PIN**, and confirm the PC's name. That's all. The PC gets the wallet and pool from the hub and starts digging, and a new miner walks up to the potato on the dashboard.
+
+![Joining a group](docs/img/join.png)
+
+The PIN is only used to join. After that, each PC uses a long secret key it received from the hub. After 5 wrong PINs from one PC, that PC is blocked from joining for 10 minutes. You can change the PIN any time in **Settings** on the hub.
+
+After setup, type `monmine` anywhere to open the menu.
+
+## Getting paid
+
+Your PCs don't mine *into* your wallet directly. They mine for the **pool**, and the pool counts every share your PCs find for **your wallet address**. Once your balance reaches the pool's payout minimum, the pool **sends the XMR to your wallet automatically**. You don't need to claim or withdraw anything.
+
+- **SupportXMR** (the default) pays out at **0.3 XMR**. You can lower the minimum to **0.1 XMR**: on [supportxmr.com](https://supportxmr.com), enter your wallet address, open the settings, and set the payout threshold.
+- The dashboard's **Pending balance** shows what the pool owes you. It updates every few minutes.
+- When a payout arrives, the dashboard says *"Payout received"*, and the XMR shows up in Cake or Feather Wallet within about 20 minutes.
+- Only the person with the wallet's **secret words** (seed) can spend the money. MONMINE never asks for them. It only needs the public address.
+
+## The UI
+
+**Terminal dashboard** (`monmine dashboard`): each PC is a pixel miner with its own colours. New PCs walk in, a PC that goes offline falls asleep, and a laptop on battery sits down and rests.
+
+![Terminal dashboard](docs/img/terminal-dashboard.png)
+
+**Web dashboard**: open `http://<hub-PC>:8080` on any device, then sign in with the PIN. It has the same miners, plus a button that stops or starts the whole group.
+
+![Web dashboard](docs/img/web-dashboard.png)
+
+Want to see it without mining? Run `monmine demo`: three PCs join a fake group.
+
+## Laptops (cool & safe)
+
+MONMINE detects laptops by itself and sets them up so the laptop stays usable:
+
+- It **mines only while the charger is plugged in**, and stops as soon as the laptop runs on battery.
+- It uses **about half the CPU**, at low priority, so the laptop stays cool and responsive. You can switch to *Full speed* in **Settings**.
+- **Windows and Linux** laptops keep mining with the lid closed while plugged in. A **MacBook** always sleeps when the lid closes, so leave the lid open.
+
+## What else you get
+
+- **One switch for everything.** *Stop mining on all PCs* pauses the whole group within about 15 seconds, and it stays paused after reboots until you start it again.
+- **Change the wallet once.** If you change the wallet or pool on the hub, every PC switches by itself.
+- **Self-healing.** If the hub's IP address changes, the other PCs find it again on the network. If the hub is off, PCs keep mining with the last settings.
+- **Runs at boot** without anyone logging in, restarts the miner if it crashes, and keeps desktops awake.
 - **Speed:**
-  - Macs and Linux PCs compile XMRig for their own CPU, with a 0% dev fee.
-  - Linux uses huge pages and the MSR mod (+10–50% on Intel/AMD).
-  - Windows uses huge pages and the MSR driver.
-  - Macs run unthrottled, on the performance cores.
-  - **Tune** benchmarks each PC to find its fastest thread count.
-- **Old PCs:** with less than 3.5 GB of RAM, MONMINE switches to RandomX light mode by itself. If a PC can't compile XMRig, MONMINE downloads the official release and verifies its checksum first. It works with any 64-bit CPU. Monero can't be mined on a 32-bit CPU or OS.
+  - Macs and Linux compile XMRig for their own CPU, with a 0% dev fee.
+  - Linux and Windows get huge pages and MSR tweaks.
+  - `monmine tune` benchmarks each PC to find its best thread count.
+  - PCs with less than 3.5 GB of RAM switch to RandomX light mode by themselves.
 
 ## Commands
 
@@ -67,35 +108,42 @@ You rarely need these, because the menu does everything.
 
 | Command | What it does |
 |---|---|
-| `monmine` | Open the menu (on the first run: the setup wizard) |
-| `monmine dashboard` / `status` | Live dashboard or a one-shot status |
-| `monmine group start` / `stop` | Start or stop mining on every PC in the group |
+| `monmine` | Open the menu (on the first run: the setup) |
+| `monmine dashboard` / `status` | Live dashboard / one-shot status |
+| `monmine demo` | Show the dashboard with a fake 3‑PC group |
+| `monmine group start` / `stop` | Start or stop mining on every PC |
 | `monmine start` / `stop` | This PC only (`stop` stays off after a reboot) |
-| `monmine code` | Show the group code |
+| `monmine code` | Show the group PIN and how to join |
 | `monmine wallet` | Change the group's wallet or pool (on the hub) |
 | `monmine tune` | Find the fastest thread count for this PC |
-| `monmine logs` / `update` / `uninstall` | The miner log, update MONMINE, remove MONMINE |
-| `monmine setup` | Run the wizard again (create or join a different group) |
+| `monmine logs` / `update` / `uninstall` | Miner log / update MONMINE / remove MONMINE |
+| `monmine setup` | Run the setup again (create or join a different group) |
+
+**One-line install (Mac/Linux, no git needed).** This works only once the GitHub repo is public:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ArhaanDev24/MONMINE/main/install.sh | bash
+```
 
 ## Requirements
 
-- **Mac:** Xcode Command Line Tools (`xcode-select --install`). Optionally [Homebrew](https://brew.sh) so MONMINE can compile XMRig with 0% fee; without it, it uses the official build (1% fee).
-- **Linux:** any distro with systemd. Missing packages are installed with apt, dnf, yum, pacman, zypper or apk. Without systemd, use `monmine run`.
-- **Windows 10/11 (64-bit):** nothing. MONMINE asks for admin rights and installs Python if it's missing.
-- All PCs must be on the same network as the first PC, so they can reach it. If discovery doesn't find it, type the hub's address, which the hub shows under "Add another PC".
+- **Mac:** nothing to install first. If the Xcode Command Line Tools are missing, MONMINE opens Apple's installer and waits for it. [Homebrew](https://brew.sh) is optional: with it, XMRig is compiled with a 0% fee; without it, MONMINE uses the official build (1% fee).
+- **Windows 10/11 (64-bit):** nothing. MONMINE installs Python if needed. If your network is marked *Public*, MONMINE offers to switch it to *Private*, so the PCs can find each other.
+- **Linux:** any distro with systemd. Missing packages are installed with apt, dnf, yum, pacman, zypper or apk.
+- Every PC needs a **64-bit** CPU and OS, and must be on the **same network as the hub**. If a PC can't find the hub, choose *[J] Join a group by address* and type the address that the hub shows under *Add another PC*.
 
 ## Good to know
 
-- **Fees:** the pool takes about 0.6–1%. PCs that use the official XMRig build (all Windows PCs, and any Mac or Linux PC that can't compile) keep a 1% XMRig dev fee. PCs that compile XMRig keep 0% unless you choose to donate.
-- **Antivirus:** Windows Defender flags every crypto miner as a "potentially unwanted app". MONMINE adds a Defender exclusion for its own folder only. If you use another antivirus, exclude that folder there.
-- **Firewall:** the hub PC needs TCP port `8080` and UDP port `18089` open on your network. MONMINE opens them on Windows, and on Linux with ufw or firewalld. On a Mac with the firewall turned on, allow incoming connections for Python.
-- **Security:** each PC's XMRig API listens only on that PC itself. The hub accepts only requests that carry the group code, and wrong guesses are slowed down. On Linux the miner runs as root, and on Windows as SYSTEM, which the speed-ups need. Only run MONMINE on computers you own.
+- **Fees:** the pool takes about 0.6–1%. PCs that use the official XMRig build (Windows, or a Mac without Homebrew) keep a 1% XMRig dev fee. Compiled builds use 0%.
+- **Antivirus:** Windows Defender flags every crypto miner. MONMINE excludes only its own folder. If you use another antivirus, add the same exclusion there.
+- **Firewall:** the hub needs TCP `8080` and UDP `18089` open on your network. MONMINE opens them on Windows, and on Linux with ufw or firewalld. On a Mac with the firewall on, click *Allow* when macOS asks about Python.
+- **Security:** each PC's XMRig API listens only on that PC. The hub accepts only requests that carry the group's secret key. On Linux the miner runs as root, and on Windows as SYSTEM, because the speed-ups need it. Only run MONMINE on computers you own.
 - **Be realistic:** CPU mining earns little.
 
   | CPU | Hashrate |
   |---|---|
   | Old dual-core | 0.3–0.8 kH/s |
-  | Mac mini M1 | about 2–3 kH/s |
+  | Mac mini M1/M2 | about 2–3 kH/s |
   | Modern 8-core desktop | 6–10 kH/s |
 
-  A few home PCs usually make cents to about a dollar a day. Old PCs often cost more in electricity than they earn, so check your hashrate against your power price.
+  A few home PCs usually make cents to about a dollar a day. The dashboard shows an estimate based on the live network difficulty. Old PCs can cost more in electricity than they earn.

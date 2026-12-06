@@ -7,7 +7,10 @@
 # hub = first PC (owns the wallet, other PCs connect to it); member = joined PC
 ROLE=""
 GROUP_NAME=""
-GROUP_CODE=""
+# hub: the 4-digit PIN new PCs type to join (change it in monmine → Settings)
+GROUP_PIN=""
+# the group's long secret key; every PC gets it when it joins with the PIN
+GROUP_SECRET=""
 # member: how to reach the hub (IP and/or name), and its port
 HUB_ADDRS=""
 HUB_PORT="8080"
@@ -30,4 +33,6 @@ CPU_PRIORITY="3"
 # THREADS="auto"        number of mining threads; `monmine tune` sets it
 # RX_MODE="auto"        auto | fast (2 GB dataset) | light (256 MB, low-RAM PCs)
 # BUILD_MODE="auto"     auto | source | prebuilt (official XMRig release)
+# LAPTOP="1"            set automatically on laptops: mine only while plugged in
+# LAPTOP_MODE="cool"    cool (~half CPU, stays cool) | full (100% while plugged in)
 XMRIG_VERSION="v6.27.0"

@@ -23,14 +23,15 @@ IS_WINDOWS = os.name == "nt"
 XMRIG_BIN = os.path.join(HOME, "build", "bin", "xmrig.exe" if IS_WINDOWS else "xmrig")
 XMRIG_CONFIG = os.path.join(RUN_DIR, "config.json")
 LOG_FILE = os.path.join(LOG_DIR, "xmrig.log")
-VERSION = "2.0"
+VERSION = "3.0"
 DISCOVERY_PORT = 18089
 ATOMIC = 1e12  # piconero per XMR
 
 DEFAULTS = {
     "ROLE": "",                 # hub | member
     "GROUP_NAME": "",
-    "GROUP_CODE": "",
+    "GROUP_PIN": "",            # hub: 4-digit PIN new PCs type to join
+    "GROUP_SECRET": "",         # long random key every PC uses after joining
     "HUB_ADDRS": "",            # member: "ip hostname.local"
     "HUB_PORT": "8080",
     "WALLET": "",
@@ -46,6 +47,8 @@ DEFAULTS = {
     "WORKER_NAME": "",
     "API_PORT": "18088",
     "API_TOKEN": "",
+    "LAPTOP": "",               # 1 = laptop detected
+    "LAPTOP_MODE": "cool",      # cool (~half CPU) | full; laptops never mine on battery
     "XMRIG_VERSION": "v6.27.0",
 }
 
@@ -88,7 +91,7 @@ def load():
 
 def configured():
     c = load()
-    return c["ROLE"] in ("hub", "member") and bool(c["GROUP_CODE"])
+    return c["ROLE"] in ("hub", "member") and bool(c["GROUP_SECRET"])
 
 
 def save_values(path, values):
@@ -209,10 +212,18 @@ def _b58_decode(s):
 ADDRESS_KINDS = {18: "standard address", 19: "integrated address", 42: "subaddress"}
 
 
+def clean_address(addr):
+    """Accept what people paste: spaces, quotes, or a monero:ADDRESS?amount=… link."""
+    addr = (addr or "").strip().strip("'\"<> ")
+    if addr.lower().startswith("monero:"):
+        addr = addr[7:]
+    return addr.split("?")[0].strip()
+
+
 def check_address(addr):
     """Return (ok, message). Verifies the network prefix and checksum, so a
     single mistyped character is caught before any mining is wasted."""
-    addr = (addr or "").strip()
+    addr = clean_address(addr)
     if not addr:
         return False, "no address entered"
     if len(addr) not in (95, 106):
@@ -233,18 +244,18 @@ def check_address(addr):
     return True, "valid Monero %s" % kind
 
 
-# ── group codes ──────────────────────────────────────────────────────────────
-_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I lookalikes
+# ── group PIN + secret ───────────────────────────────────────────────────────
+# New PCs join with a short 4-digit PIN (hub limits wrong guesses); the hub then
+# gives them a long random GROUP_SECRET that is used for everything else.
+def new_pin():
+    while True:
+        pin = "%04d" % secrets.randbelow(10000)
+        if len(set(pin)) > 1 and pin not in ("1234", "4321", "0123", "9876"):
+            return pin
 
 
-def new_group_code():
-    raw = "".join(secrets.choice(_CODE_ALPHABET) for _ in range(12))
-    return "-".join(raw[i:i + 4] for i in range(0, 12, 4))
-
-
-def normalize_code(code):
-    c = "".join(ch for ch in (code or "").upper() if ch.isalnum())
-    return "-".join(c[i:i + 4] for i in range(0, len(c), 4))
+def normalize_pin(pin):
+    return "".join(ch for ch in str(pin or "") if ch.isdigit())
 
 
 def new_token(n=24):
@@ -320,7 +331,7 @@ def discover_hubs(timeout=2.5):
 
 def http_json(url, payload=None, token=None, timeout=5):
     data = None
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json", "User-Agent": "MONMINE/" + VERSION}
     if token:
         headers["Authorization"] = "Bearer " + token
     if payload is not None:
@@ -330,28 +341,40 @@ def http_json(url, payload=None, token=None, timeout=5):
         return json.loads(r.read().decode())
 
 
-def hub_call(cfg, path, payload=None, timeout=5):
-    """Call the group hub, trying each known address. Raises the last error."""
+def hub_call(cfg, path, payload=None, timeout=5, addrs=None):
+    """Call the group hub with the group secret, trying each known address."""
     err = None
-    if cfg["ROLE"] == "hub":
-        addrs = ["127.0.0.1"]
-    else:
-        addrs = cfg["HUB_ADDRS"].split()
+    if addrs is None:
+        addrs = ["127.0.0.1"] if cfg["ROLE"] == "hub" else cfg["HUB_ADDRS"].split()
     for a in addrs:
         try:
             return http_json("http://%s:%s%s" % (a, cfg["HUB_PORT"], path), payload,
-                             token=group_token(cfg["GROUP_CODE"]), timeout=timeout)
+                             token=cfg["GROUP_SECRET"], timeout=timeout)
         except urllib.error.HTTPError as e:
             if e.code == 401:
-                raise PermissionError("wrong group code")
+                raise PermissionError("this PC's group key was not accepted")
             err = e
         except Exception as e:  # unreachable address, try the next
             err = e
-    raise ConnectionError("hub unreachable (%s)" % err)
+    raise ConnectionError("hub unreachable (%s)" % (getattr(err, "reason", None) or err))
 
 
-def group_token(code):
-    return normalize_code(code).replace("-", "")
+class JoinError(Exception):
+    pass
+
+
+def join_hub(addr, port, pin, timeout=5):
+    """Exchange the PIN for the group secret. Raises JoinError with a friendly message."""
+    try:
+        return http_json("http://%s:%s/api/join" % (addr, port), {"pin": normalize_pin(pin)}, timeout=timeout)
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read().decode()).get("error")
+        except Exception:
+            msg = None
+        raise JoinError(msg or "the hub said no (HTTP %d)" % e.code)
+    except Exception as e:
+        raise JoinError("can't reach %s:%s (%s)" % (addr, port, getattr(e, "reason", None) or e))
 
 
 # ── system facts ─────────────────────────────────────────────────────────────
@@ -398,6 +421,55 @@ def cpu_name():
     return platform.processor() or platform.machine()
 
 
+def is_laptop():
+    """True if this computer has a built-in battery."""
+    try:
+        if IS_WINDOWS:
+            out = subprocess.check_output(
+                ["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_Battery | Measure-Object).Count"],
+                stderr=subprocess.DEVNULL, timeout=20).decode().strip()
+            return out not in ("", "0")
+        if platform.system() == "Darwin":
+            out = subprocess.check_output(["pmset", "-g", "batt"], stderr=subprocess.DEVNULL).decode()
+            return "InternalBattery" in out
+        base = "/sys/class/power_supply"
+        return any(n.startswith("BAT") for n in os.listdir(base)) if os.path.isdir(base) else False
+    except Exception:
+        return False
+
+
+def on_battery():
+    """True if a laptop is currently running on battery (False if unknown)."""
+    if os.environ.get("MONMINE_FAKE_BATTERY") == "1":  # for testing
+        return True
+    try:
+        if IS_WINDOWS:
+            import ctypes
+
+            class SPS(ctypes.Structure):
+                _fields_ = [("ACLineStatus", ctypes.c_byte), ("BatteryFlag", ctypes.c_byte),
+                            ("BatteryLifePercent", ctypes.c_byte), ("SystemStatusFlag", ctypes.c_byte),
+                            ("BatteryLifeTime", ctypes.c_ulong), ("BatteryFullLifeTime", ctypes.c_ulong)]
+            st = SPS()
+            ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st))
+            return st.ACLineStatus == 0
+        if platform.system() == "Darwin":
+            out = subprocess.check_output(["pmset", "-g", "batt"], stderr=subprocess.DEVNULL).decode()
+            return "Battery Power" in out
+        base = "/sys/class/power_supply"
+        for n in os.listdir(base) if os.path.isdir(base) else []:
+            if n.startswith(("AC", "ADP", "ACAD")):
+                with open(os.path.join(base, n, "online")) as f:
+                    return f.read().strip() == "0"
+    except Exception:
+        pass
+    return False
+
+
+def os_label():
+    return {"Darwin": "macOS", "Windows": "Windows", "Linux": "Linux"}.get(platform.system(), platform.system())
+
+
 def rx_mode(cfg):
     if cfg["RX_MODE"] in ("fast", "light"):
         return cfg["RX_MODE"]
@@ -423,13 +495,16 @@ def xmrig_config(cfg, group):
     if group.get("BACKUP_POOL_URL"):
         pools.append(_pool(group["BACKUP_POOL_URL"], group.get("BACKUP_POOL_TLS", "true"),
                            group["WALLET"], worker))
+    cool = laptop_cool(cfg)
     cpu = {
         "enabled": True, "huge-pages": True, "huge-pages-jit": False, "hw-aes": None,
-        "priority": int(group.get("CPU_PRIORITY", cfg["CPU_PRIORITY"]) or 3),
-        "memory-pool": False, "yield": False, "max-threads-hint": 100, "asm": True,
+        # laptops in cool mode: low priority so the laptop stays usable
+        "priority": 1 if cool else int(group.get("CPU_PRIORITY", cfg["CPU_PRIORITY"]) or 3),
+        "memory-pool": False, "yield": cool, "max-threads-hint": 50 if cool else 100, "asm": True,
     }
     if cfg["THREADS"] not in ("", "auto"):
-        cpu["rx"] = [-1] * int(cfg["THREADS"])
+        n = int(cfg["THREADS"])
+        cpu["rx"] = [-1] * (max(1, n // 2) if cool else n)
     return {
         "api": {"id": None, "worker-id": worker},
         # Only reachable from this computer; the agent reports stats to the hub.
@@ -447,9 +522,15 @@ def xmrig_config(cfg, group):
         "donate-level": donate, "donate-over-proxy": donate,
         "log-file": LOG_FILE, "print-time": 60, "health-print-time": 300,
         "retries": 5, "retry-pause": 5, "syslog": False, "verbose": 0, "watch": False,
-        "pause-on-battery": False, "pause-on-active": False,
+        # laptops only mine while plugged in (the agent also checks this)
+        "pause-on-battery": cfg.get("LAPTOP") == "1",
+        "pause-on-active": False,
         "pools": pools,
     }
+
+
+def laptop_cool(cfg):
+    return cfg.get("LAPTOP") == "1" and cfg.get("LAPTOP_MODE", "cool") == "cool"
 
 
 def write_json(path, obj, mode=0o600):
@@ -474,12 +555,49 @@ def pool_balance(wallet, pool_url):
     if "supportxmr" not in pool_url or not wallet:
         return None
     try:
-        s = http_json("https://supportxmr.com/api/miner/%s/stats" % wallet, timeout=8)
+        s = http_json("https://www.supportxmr.com/api/miner/%s/stats" % wallet, timeout=8)
         return {"pool": "SupportXMR", "hashrate": s.get("hash", 0) or 0,
                 "pending_xmr": (s.get("amtDue", 0) or 0) / ATOMIC,
                 "paid_xmr": (s.get("amtPaid", 0) or 0) / ATOMIC}
     except Exception:
         return None
+
+
+_net = {"at": 0, "data": None}
+
+
+def network_stats():
+    """Monero network difficulty and block reward (cached 10 min), or None."""
+    import time
+    if time.time() - _net["at"] < 600 and _net["data"]:
+        return _net["data"]
+    try:
+        d = http_json("https://www.supportxmr.com/api/network/stats", timeout=8)
+        _net["data"] = {"difficulty": float(d["difficulty"]), "reward": float(d["value"]) / ATOMIC}
+        _net["at"] = time.time()
+    except Exception:
+        pass
+    return _net["data"]
+
+
+def xmr_per_day(hashrate, net):
+    """Expected XMR per day for a hashrate (before pool fee)."""
+    if not net or net["difficulty"] <= 0:
+        return None
+    if not hashrate:
+        return 0.0
+    network_hashrate = net["difficulty"] / 120.0  # one block every 2 minutes
+    return hashrate / network_hashrate * 720 * net["reward"]
+
+
+def fmt_xmr(x):
+    if x is None:
+        return "n/a"
+    if x == 0:
+        return "0 XMR"
+    if x < 0.001:
+        return "%.6f XMR" % x
+    return "%.4f XMR" % x
 
 
 def fmt_hr(h):

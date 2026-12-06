@@ -4,3 +4,4 @@
 *.sh text eol=lf
 monmine text eol=lf
 bin/monmine text eol=lf
+*.command text eol=lf
