@@ -73,6 +73,10 @@ def check_network(r, cfg):
         r.bad("this PC has no network address", "connect it to your Wi-Fi or router")
         return
     r.ok("addresses: %s" % ", ".join(ips))
+    if mm.mac_local_network_blocked():
+        r.bad("macOS blocks Terminal from your local network (this check and setup can't reach other PCs)",
+              "System Settings > Privacy & Security > Local Network > turn on Terminal. "
+              "(The background miner itself isn't affected.)")
     if mm.IS_WINDOWS:
         cats = powershell("Get-NetConnectionProfile | ForEach-Object { $_.Name + '=' + $_.NetworkCategory }")
         public = [line.split("=")[0] for line in cats.splitlines() if line.strip().endswith("=Public")]
@@ -170,7 +174,7 @@ def check_hub_link(r, cfg):
               "run: monmine setup   → join the group again with the PIN")
         return False
     except Exception as e:
-        r.bad("can't reach the hub at %s (%s)" % (", ".join(cfg["HUB_ADDRS"].split()), e))
+        r.bad("can't reach the hub (%s)" % e)
         print("     %slooking for it on the network…%s" % (DIM, RESET), end="\r", flush=True)
         found = mm.discover_hubs()
         print(" " * 40, end="\r")
@@ -289,7 +293,10 @@ def check_group(r, cfg):
     online = [n for n in nodes if n.get("online")]
     r.ok("%d of %d PCs online · %s total" % (len(online), len(nodes), mm.fmt_hr((d.get("total") or [0])[0])))
     for n in nodes:
-        if not n.get("online"):
+        if not n.get("online") and "PIN again" in n.get("status", ""):
+            r.warn("%s still uses the old group key" % n["name"],
+                   "open monmine on %s: it asks for the PIN and joins again" % n["name"])
+        elif not n.get("online"):
             r.warn("%s is offline (last seen %s ago)" % (n["name"], mm.fmt_uptime(n.get("last_seen", 0))),
                    "switch it on, or remove it: monmine → Settings → Remove offline PCs")
     bal = d.get("balance")

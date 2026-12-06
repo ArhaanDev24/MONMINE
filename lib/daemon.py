@@ -144,6 +144,13 @@ class Hub:
         return {"mining": self.mining, "group": self.group_settings(), "group_name": self.cfg["GROUP_NAME"],
                 "name": name}
 
+    def old_key(self, node_id):
+        """A PC we know still uses the group's previous key (the hub was set up
+        again): show that instead of plain 'offline'."""
+        with self.lock:
+            if node_id in self.nodes:
+                self.nodes[node_id]["old_key_at"] = time.time()
+
     def unique_name(self, node_id, name):
         """Every PC needs its own name, or the pool merges them into one worker
         (two Mac minis both called "Mac-mini"). Call with self.lock held."""
@@ -180,7 +187,9 @@ class Hub:
             hr = [float(h or 0) for h in (list(hr) + [0, 0, 0])[:3]]
             for i in range(3):
                 total[i] += hr[i]
-            if not online:
+            if not online and now - n.get("old_key_at", 0) < NODE_TIMEOUT:
+                status = "needs the PIN again: open monmine on that PC"
+            elif not online:
                 status = "offline"
             elif not self.mining:
                 status = "napping (group paused)"
@@ -293,6 +302,8 @@ class Hub:
                         code, obj = hub.join(self.client_address[0], body)
                         return self.reply(code, obj)
                     if not self.authorized():
+                        if path == "/api/checkin" and isinstance(body, dict):
+                            hub.old_key(str(body.get("id", ""))[:64])
                         return self.reply(401, {"error": "not a member of this group"})
                     if path == "/api/checkin":
                         return self.reply(200, hub.checkin(self.client_address[0], body))
@@ -313,12 +324,17 @@ class Hub:
         want = int(self.cfg["HUB_PORT"] or 8080)
         srv = None
         # Another app already on 8080? Use the next free port; discovery tells the
-        # other PCs where to find us, so nobody has to type it.
-        for port in [want] + [p for p in range(8080, 8090) if p != want]:
+        # other PCs where to find us, so nobody has to type it. Our own port is
+        # tried a few times first: right after a restart the old copy may still be
+        # letting go of it, and moving would make the other PCs search.
+        for port in [want] * 5 + [p for p in range(8080, 8090) if p != want]:
             try:
                 srv = Server(("0.0.0.0", port), Handler)
                 break
             except OSError as e:
+                if port == want:
+                    time.sleep(2)
+                    continue
                 log("port %d is busy (%s)" % (port, e.strerror or e))
         if srv is None:
             log("hub page unavailable: ports 8080-8089 are all in use. This PC keeps mining.")

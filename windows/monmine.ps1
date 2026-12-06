@@ -3,9 +3,9 @@
 
   You normally don't run this directly: double-click monmine.cmd (or type
   `monmine` in a terminal after the first setup). It
-    • asks for administrator rights (needed for the background service),
-    • installs Python if it's missing (MONMINE's interface and daemon),
-    • downloads the official XMRig and verifies its SHA-256 checksum,
+    * asks for administrator rights (needed for the background service),
+    * installs Python if it's missing (MONMINE's interface and daemon),
+    * downloads the official XMRig and verifies its SHA-256 checksum,
   and then opens the same MONMINE terminal UI as on Mac and Linux.
 
   Service commands used by the UI: install | start | stop | restart | logs |
@@ -35,7 +35,7 @@ function Step($m) { Write-Host "  --> $m" -ForegroundColor DarkYellow }
 function Warn($m) { Write-Host "  [!] $m" -ForegroundColor Yellow }
 function Die($m)  { Write-Host "  [X] $m" -ForegroundColor Red; Read-Host "  Press Enter to close" | Out-Null; exit 1 }
 
-# ── admin ────────────────────────────────────────────────────────────────────
+# -- admin --------------------------------------------------------------------
 function Test-Admin {
   $p = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
   return $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -49,7 +49,7 @@ if (-not (Test-Admin)) {
 }
 if (-not [Environment]::Is64BitOperatingSystem) { Die "Monero mining needs 64-bit Windows." }
 
-# ── config helpers ───────────────────────────────────────────────────────────
+# -- config helpers -----------------------------------------------------------
 function Read-Conf {
   $h = @{ XMRIG_VERSION = "v6.27.0"; THREADS = "auto"; HUB_PORT = "8080"; ROLE = "" }
   foreach ($path in @($Conf, $LocalConf)) {
@@ -71,7 +71,7 @@ function Set-LocalValue($key, $value) {
   [IO.File]::WriteAllLines($LocalConf, [string[]]$lines)
 }
 
-# ── Python ───────────────────────────────────────────────────────────────────
+# -- Python -------------------------------------------------------------------
 function Test-Python($exe) {
   if (-not $exe -or -not (Test-Path $exe)) { return $false }
   if ($exe -like "*\WindowsApps\*") { return $false }   # Store alias: not usable by the SYSTEM service
@@ -93,7 +93,7 @@ function Ensure-Python {
   Step "Installing Python (MONMINE's interface and background service use it)"
   $installed = $false
   if (Get-Command winget -ErrorAction SilentlyContinue) {
-    Step "Using winget (this can take a few minutes)…"
+    Step "Using winget (this can take a few minutes)..."
     try {
       winget install -e --id Python.Python.3.12 --scope machine --silent --accept-package-agreements --accept-source-agreements | Out-Null
       $installed = $true
@@ -115,7 +115,7 @@ function Ensure-Python {
   return $py
 }
 
-# ── XMRig (official release, checksum-verified) ─────────────────────────────
+# -- XMRig (official release, checksum-verified) -----------------------------
 function Install-Xmrig {
   $c = Read-Conf
   $ver = $c.XMRIG_VERSION.TrimStart("v")
@@ -145,7 +145,7 @@ function Install-Xmrig {
   Ok "XMRig ready"
 }
 
-# ── background service: scheduled task as SYSTEM at boot ─────────────────────
+# -- background service: scheduled task as SYSTEM at boot ---------------------
 function Register-Daemon {
   $py = Ensure-Python
   $pyw = Join-Path (Split-Path $py) "pythonw.exe"      # no console window
@@ -340,5 +340,5 @@ switch ($Command) {
   "tune"      { Cmd-Tune ($Rest | Select-Object -First 1) }
   "update"    { Cmd-Update }
   "uninstall" { Cmd-Uninstall }
-  default     { Open-UI }   # menu, setup, dashboard, status, code, wallet, group …
+  default     { Open-UI }   # menu, setup, dashboard, status, code, wallet, group ...
 }

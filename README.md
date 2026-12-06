@@ -109,6 +109,7 @@ You rarely need these, because the menu does everything.
 | Command | What it does |
 |---|---|
 | `monmine` | Open the menu (on the first run: the setup) |
+| `monmine doctor` | **Check everything** and explain how to fix any problem |
 | `monmine dashboard` / `status` | Live dashboard / one-shot status |
 | `monmine demo` | Show the dashboard with a fake 3‑PC group |
 | `monmine group start` / `stop` | Start or stop mining on every PC |
@@ -118,12 +119,30 @@ You rarely need these, because the menu does everything.
 | `monmine tune` | Find the fastest thread count for this PC |
 | `monmine logs` / `update` / `uninstall` | Miner log / update MONMINE / remove MONMINE |
 | `monmine setup` | Run the setup again (create or join a different group) |
+| `monmine firewall` | Re-apply the hub's firewall settings |
 
 **One-line install (Mac/Linux, no git needed).** This works only once the GitHub repo is public:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ArhaanDev24/MONMINE/main/install.sh | bash
 ```
+
+## If something doesn't work
+
+Run **`monmine doctor`**, or **[C] Check everything** in the menu. It tests this PC, the network, the hub, the firewall, the pool (it logs in with your wallet to prove the pool accepts it), mining, and the group. Every ✗ line comes with the fix.
+
+The usual suspects:
+
+| Problem | Fix |
+|---|---|
+| A PC doesn't find the group | Same Wi‑Fi/router as the hub? Run `monmine doctor` **on the hub**, which checks its firewall. If it still doesn't show up, use **[J] Join a group by address**. |
+| Mac: "can't reach" / no group found | macOS 15+ asks whether Terminal may use the local network. Turn it on in **System Settings → Privacy & Security → Local Network → Terminal**. |
+| Hub on a Mac with the firewall on | Run `monmine firewall` on the hub. It allows MONMINE through the macOS firewall. |
+| "Can't reach the mining pool" | Schools, offices and public Wi‑Fi often block mining. At home it works. You can also pick another pool with `monmine wallet`. |
+| "The hub doesn't recognise this PC" | The hub was set up again. Open `monmine` on that PC: it asks for the PIN and joins again. It keeps mining meanwhile. |
+| Hub's IP address changed | Nothing to do: the PCs find it again by themselves within 2 minutes. |
+| Something else uses port 8080 on the hub | Nothing to do: the hub moves to 8081–8089 and tells the other PCs. |
+| Two PCs have the same name | Nothing to do: the second becomes e.g. `Mac-mini-2`, so the pool counts them separately. |
 
 ## Requirements
 
@@ -136,7 +155,7 @@ curl -fsSL https://raw.githubusercontent.com/ArhaanDev24/MONMINE/main/install.sh
 
 - **Fees:** the pool takes about 0.6–1%. PCs that use the official XMRig build (Windows, or a Mac without Homebrew) keep a 1% XMRig dev fee. Compiled builds use 0%.
 - **Antivirus:** Windows Defender flags every crypto miner. MONMINE excludes only its own folder. If you use another antivirus, add the same exclusion there.
-- **Firewall:** the hub needs TCP `8080` and UDP `18089` open on your network. MONMINE opens them on Windows, and on Linux with ufw or firewalld. On a Mac with the firewall on, click *Allow* when macOS asks about Python.
+- **Firewall:** the hub needs TCP `8080`–`8089` and UDP `18089` open to your local network. MONMINE opens them itself on macOS, Windows (local network only, even on *Public* networks) and Linux (ufw or firewalld).
 - **Security:** each PC's XMRig API listens only on that PC. The hub accepts only requests that carry the group's secret key. On Linux the miner runs as root, and on Windows as SYSTEM, because the speed-ups need it. Only run MONMINE on computers you own.
 - **Be realistic:** CPU mining earns little.
 

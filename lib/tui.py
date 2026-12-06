@@ -498,6 +498,8 @@ def wizard_join(laptop, hub=None):
                 break
             except Exception as e:
                 bad_line("Can't reach %s:%s (%s)" % (addr, port, getattr(e, "reason", None) or e))
+                if mm.mac_local_network_blocked():
+                    note(mm.MAC_LOCAL_NETWORK_FIX)
                 note("Check that the hub PC is on and on the same Wi-Fi/router. "
                      "On the hub, 'monmine doctor' checks its firewall.")
                 if not confirm("Try another address?"):
@@ -519,6 +521,8 @@ def wizard_join(laptop, hub=None):
         if reply:
             break
         bad_line(err)
+        if "can't reach" in err and mm.mac_local_network_blocked():
+            note(mm.MAC_LOCAL_NETWORK_FIX)
         if "can't reach" in err:
             note("Is the hub PC switched on, with MONMINE set up? Are both on the same Wi-Fi/router?")
             if not confirm("Try again?"):
@@ -564,6 +568,8 @@ def wizard():
     opts = []
     for i, h in enumerate(hubs[:5]):
         opts.append((str(i + 1), "Join “%s”" % h["name"], "found on your network (hub: %s)" % (h["host"] or h["addr"])))
+    if not hubs and mm.mac_local_network_blocked():
+        bad_line("Can't look for other PCs: " + mm.MAC_LOCAL_NETWORK_FIX)
     if hubs:
         ok_line("Found %d group%s on your network!" % (len(hubs), "" if len(hubs) == 1 else "s"))
     opts.append(("n", "Start a new mining group", "first PC: you enter your wallet, others join this one"))

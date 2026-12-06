@@ -23,7 +23,7 @@ IS_WINDOWS = os.name == "nt"
 XMRIG_BIN = os.path.join(HOME, "build", "bin", "xmrig.exe" if IS_WINDOWS else "xmrig")
 XMRIG_CONFIG = os.path.join(RUN_DIR, "config.json")
 LOG_FILE = os.path.join(LOG_DIR, "xmrig.log")
-VERSION = "3.0"
+VERSION = "3.1"
 DISCOVERY_PORT = 18089
 ATOMIC = 1e12  # piconero per XMR
 
@@ -461,10 +461,37 @@ def hub_call(cfg, path, payload=None, timeout=5, addrs=None):
         except urllib.error.HTTPError as e:
             if e.code == 401:
                 raise PermissionError("this PC's group key was not accepted")
-            err = e
+            err = err or (a, e)
         except Exception as e:  # unreachable address, try the next
-            err = e
-    raise ConnectionError("hub unreachable (%s)" % (getattr(err, "reason", None) or err))
+            err = err or (a, e)  # the first (main) address's error is the useful one
+    if not err:
+        raise ConnectionError("no hub address known")
+    a, e = err
+    raise ConnectionError("no answer from %s:%s: %s" % (a, cfg["HUB_PORT"], getattr(e, "reason", None) or e))
+
+
+def mac_local_network_blocked():
+    """macOS 15+ asks before an app (here: Terminal) may talk to PCs on the local
+    network. If that was denied, LAN connections fail with 'No route to host'.
+    Returns True if that's what is happening right now."""
+    if platform.system() != "Darwin":
+        return False
+    import errno
+    router_guess = [ip.rsplit(".", 1)[0] + ".1" for ip in local_ipv4s() if _private(ip)]
+    for addr in router_guess[:2]:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.sendto(b"\0", (addr, 9))
+        except OSError as e:
+            if e.errno == errno.EHOSTUNREACH:
+                return True
+        finally:
+            s.close()
+    return False
+
+
+MAC_LOCAL_NETWORK_FIX = ("macOS is blocking Terminal from your local network. Open System Settings > "
+                         "Privacy & Security > Local Network, turn on Terminal, then run monmine again.")
 
 
 def pool_check(url, tls=True, wallet=None, timeout=8):
