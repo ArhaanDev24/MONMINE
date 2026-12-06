@@ -1,6 +1,7 @@
 #!/bin/bash
 # MONMINE installer for Mac and Linux (no git needed):
-#   curl -fsSL https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/install.sh | bash
+#   curl -fsSL https://monmine.vercel.app/install.sh | bash
+# (same file as https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/install.sh)
 # Downloads the latest MONMINE into ~/MONMINE and starts the setup.
 # Already installed? It just opens MONMINE (which offers updates by itself).
 set -euo pipefail

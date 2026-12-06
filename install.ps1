@@ -1,5 +1,6 @@
 # MONMINE installer for Windows 10/11. In PowerShell, run:
-#   irm https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/install.ps1 | iex
+#   irm https://monmine.vercel.app/install.ps1 | iex
+# (same file as https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/install.ps1)
 # Downloads the latest MONMINE into %USERPROFILE%\MONMINE and starts the setup.
 # Already installed? It just opens MONMINE (which offers updates by itself).
 & {

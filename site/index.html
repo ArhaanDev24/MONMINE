@@ -7,6 +7,7 @@
 <meta name="description" content="Turn every Mac, Windows and Linux PC you own into a Monero miner. One wallet, one 4-digit PIN, a pixel-art dashboard, and updates that install themselves.">
 <meta property="og:title" content="MONMINE: every PC you own digs Monero into one wallet">
 <meta property="og:description" content="Install with one command. Join PCs with a 4-digit PIN. Watch pixel miners dig a potato.">
+<meta property="og:url" content="https://monmine.vercel.app/">
 <meta name="theme-color" content="#0b0a1a">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'><rect x='3' y='5' width='10' height='7' fill='%23d7af5f'/><rect x='2' y='6' width='12' height='5' fill='%23d7af5f'/><rect x='5' y='4' width='6' height='9' fill='%23d7af5f'/><rect x='6' y='6' width='2' height='1' fill='%23ffd787'/><rect x='9' y='9' width='1' height='1' fill='%23875f00'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -181,11 +182,11 @@ footer .badges{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margi
     <div class="bar">C:\MONMINE\INSTALL.EXE <i><b></b><b></b><b></b></i></div>
     <div class="body">
       <div id="p-unix" role="tabpanel">
-        <div class="cmd"><code id="c-unix">curl -fsSL https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/install.sh | bash</code><button data-copy="c-unix">COPY</button></div>
+        <div class="cmd"><code id="c-unix">curl -fsSL https://monmine.vercel.app/install.sh | bash</code><button data-copy="c-unix">COPY</button></div>
         <p class="hint">Open <kbd>Terminal</kbd> (Mac: Spotlight → “Terminal”), paste, press <kbd>Enter</kbd>. Your password is asked once, to install the background miner.</p>
       </div>
       <div id="p-win" role="tabpanel" hidden>
-        <div class="cmd ps"><code id="c-win">irm https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/install.ps1 | iex</code><button data-copy="c-win">COPY</button></div>
+        <div class="cmd ps"><code id="c-win">irm https://monmine.vercel.app/install.ps1 | iex</code><button data-copy="c-win">COPY</button></div>
         <p class="hint">Right-click <kbd>Start</kbd> → <kbd>Terminal</kbd> (or <kbd>Windows PowerShell</kbd>), paste, press <kbd>Enter</kbd>, then click <kbd>Yes</kbd> on the admin prompt.</p>
       </div>
       <p class="hint">Then the setup asks two things: <b style="color:var(--gold);font-weight:normal">start a new group</b> (first PC: paste your wallet) or <b style="color:var(--gold);font-weight:normal">join “Home miners”</b> (every other PC: type the PIN). That's it.</p>

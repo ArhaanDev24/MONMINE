@@ -21,24 +21,25 @@ MONMINE turns every computer you own (Mac, Windows or Linux, old ones too) into 
 
 ## Install
 
-One command, on every PC. No git, nothing else to install first.
+One command, on every PC. No git, nothing else to install first. Website: **[monmine.vercel.app](https://monmine.vercel.app/)**
 
 **Mac / Linux** (Terminal):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/install.sh | bash
+curl -fsSL https://monmine.vercel.app/install.sh | bash
 ```
 
 **Windows** (PowerShell; right-click Start → *Terminal* or *Windows PowerShell*):
 
 ```powershell
-irm https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/install.ps1 | iex
+irm https://monmine.vercel.app/install.ps1 | iex
 ```
 
 This downloads MONMINE into your home folder (`~/MONMINE` or `%USERPROFILE%\MONMINE`) and opens the setup. Running the command again just opens MONMINE.
 
-<details><summary>Other ways: git clone or ZIP</summary>
+<details><summary>Other ways: straight from GitHub, git clone or ZIP</summary>
 
+- **From GitHub:** `curl -fsSL https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/install.sh | bash` or `irm https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/install.ps1 | iex`
 - **git:** `git clone https://github.com/ArhaanDev24/MONMINE && cd MONMINE && ./monmine`
 - **ZIP:** on GitHub, **Code → Download ZIP** and unzip. Then double-click **`MONMINE.command`** (Mac) or **`monmine.cmd`** (Windows), or run `./monmine` (Linux).
 </details>
