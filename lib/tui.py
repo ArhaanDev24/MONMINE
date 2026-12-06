@@ -1193,10 +1193,37 @@ def menu():
             settings_menu(cfg)
 
 
+def update_first():
+    """`monmine` starts by checking for a new version, and installs it before opening."""
+    if not TTY or os.environ.get("MONMINE_JUST_UPDATED") or os.environ.get("MONMINE_NO_UPDATE"):
+        return
+    print("  %sChecking for updates…%s" % (DIM, RESET), end="\r", flush=True)
+    info = mm.check_update(max_age=0, timeout=4)
+    print(" " * 40, end="\r", flush=True)
+    if not info or not info.get("newer"):
+        return
+    print("  %s✨ MONMINE %s is available%s (you have %s). Updating first…\n" % (GREEN + BOLD, info["version"], RESET, mm.VERSION))
+    for line in info.get("notes", []):
+        print("    • %s" % line)
+    print()
+    if mm.configured():
+        rc = run_bin("update")  # files, miner and the background service
+    else:
+        rc = subprocess.call([sys.executable, os.path.join(mm.HOME, "lib", "update.py")])
+    if rc != 0:
+        bad_line("The update didn't work; opening this version. Try again later from the menu (U).")
+        time.sleep(2)
+        return
+    os.environ["MONMINE_JUST_UPDATED"] = "1"
+    restart_ui()
+
+
 def main():
     args = sys.argv[1:]
     cmd = args[0] if args else ""
     try:
+        if cmd in ("", "setup", "dashboard"):
+            update_first()
         if cmd == "demo":
             return dashboard(mm.load(), demo_source=Demo())
         if cmd == "doctor":

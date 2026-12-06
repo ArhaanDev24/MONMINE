@@ -143,7 +143,7 @@ function Install-Xmrig {
   Remove-Item -Recurse -Force $tmp
   Set-LocalValue "MIN_DONATE" "1"   # the official binary has a 1% minimum dev fee
   Start-Sleep -Seconds 3            # give Windows Security its look at the new file
-  if (-not (Test-MinerPresent)) { Show-DefenderHelp; Die "Windows Security removed the miner. Allow it (steps above), then run the install command again." }
+  if (-not (Test-MinerPresent)) { Open-WindowsSecurity; Die "Windows Security removed the miner. Allow it (steps above), then type: monmine" }
   Ok "XMRig ready"
 }
 
@@ -166,37 +166,15 @@ function Show-DefenderHelp {
   Write-Host "        1. Open Windows Security > Virus & threat protection > Protection history"
   Write-Host "        2. Click the entry for xmrig.exe (CoinMiner) > Actions > Allow on device"
   Write-Host "           (if it says Quarantined, choose Restore)"
-  Write-Host "        3. Run the install command again, or: monmine start"
+  Write-Host "        3. Open a new terminal and type: monmine"
   Write-Host ""
 }
 
-function Test-Excluded {
-  try { return @((Get-MpPreference -ErrorAction Stop).ExclusionPath) -contains $BinDir } catch { return $false }
-}
-
-# Asks once, during setup. Never runs silently (updates and the background service skip it).
-function Allow-Miner {
-  $c = Read-Conf
-  # older versions excluded the whole MONMINE folder without asking: undo that
-  try { if (@((Get-MpPreference -ErrorAction Stop).ExclusionPath) -contains $Root) { Remove-MpPreference -ExclusionPath $Root } } catch {}
-  if ($c.DEFENDER_ASKED -eq "1" -or (Test-Excluded)) { return }
-  if (-not (Get-Command Add-MpPreference -ErrorAction SilentlyContinue)) { return }   # no Windows Defender
-  Write-Host ""
-  Write-Host "  Windows Security and the miner" -ForegroundColor Cyan
-  Write-Host "    Windows Security reports EVERY Monero miner as a threat (Trojan/CoinMiner),"
-  Write-Host "    because criminals hide miners on other people's PCs. MONMINE uses the official,"
-  Write-Host "    open-source XMRig, checksum-verified, and only on PCs you own."
-  Write-Host "    To keep Windows from deleting it, MONMINE can allow only its miner folder:"
-  Write-Host "      $BinDir"
-  $ans = Read-Host "  Allow MONMINE's miner in Windows Security? (Y/n)"
-  Set-LocalValue "DEFENDER_ASKED" "1"
-  if ($ans -match '^[nN]') {
-    Warn "Not allowed. If Windows Security removes the miner, MONMINE will show you how to allow it."
-    return
-  }
-  try { Add-MpPreference -ExclusionPath $BinDir -ErrorAction Stop } catch {}
-  if (Test-Excluded) { Ok "Allowed: $BinDir" }
-  else { Warn "Windows didn't accept the change (Tamper Protection or another antivirus)."; Show-DefenderHelp }
+# MONMINE never changes Windows Security settings itself. If Windows removes the
+# miner, the user allows it in Windows Security (we open the page for them).
+function Open-WindowsSecurity {
+  Show-DefenderHelp
+  try { Start-Process "windowsdefender://threat" } catch {}
 }
 
 # -- background service: scheduled task as SYSTEM at boot ---------------------
@@ -276,7 +254,6 @@ function Set-Firewall($c) {
 function Cmd-Install {
   $c = Read-Conf
   New-Item -ItemType Directory -Force $LogDir | Out-Null
-  Allow-Miner
   Install-Xmrig
   Step "Power: never sleep or hibernate while plugged in (battery settings unchanged)"
   powercfg /change standby-timeout-ac 0 | Out-Null
@@ -297,7 +274,7 @@ function Cmd-Install {
 
 function Cmd-Start {
   if (-not (Test-Path $XmrigExe)) { Install-Xmrig }
-  if (-not (Test-MinerPresent)) { Show-DefenderHelp; Die "The miner can't run: Windows Security probably removed or blocked it." }
+  if (-not (Test-MinerPresent)) { Open-WindowsSecurity; Die "The miner can't run: Windows Security removed or blocked it. Allow it (steps above), then type: monmine" }
   if (-not (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) { Register-Daemon }
   Stop-Miners
   Enable-ScheduledTask -TaskName $TaskName | Out-Null
@@ -371,7 +348,6 @@ function Cmd-Uninstall {
   Get-NetFirewallRule -DisplayName "MONMINE hub*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
   $path = [Environment]::GetEnvironmentVariable("Path", "Machine")
   [Environment]::SetEnvironmentVariable("Path", (($path -split ";") | Where-Object { $_ -and $_ -ne $Root }) -join ";", "Machine")
-  try { Remove-MpPreference -ExclusionPath $Root, $BinDir -ErrorAction SilentlyContinue } catch {}
   if ((Read-Conf).LAPTOP -eq "1") {   # lid closes = sleep again while charging
     powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 1 | Out-Null
     powercfg /setactive SCHEME_CURRENT | Out-Null
@@ -383,8 +359,8 @@ function Cmd-Uninstall {
 # Security once, and bring the miner back if Windows Security removed it.
 function Repair-Miner {
   if (-not (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) { return }   # not set up yet
+  Add-ToPath
   Remove-WinRing0
-  Allow-Miner
   if (-not (Test-MinerPresent)) {
     Warn "The miner (xmrig.exe) is missing or blocked. Getting it again."
     Install-Xmrig
@@ -402,7 +378,7 @@ function Open-UI {
 switch ($Command) {
   "install"   { Cmd-Install }
   "build"     { Install-Xmrig }
-  "defender"  { Set-LocalValue "DEFENDER_ASKED" "0"; Allow-Miner }
+  "defender"  { Open-WindowsSecurity }
   "start"     { Cmd-Start }
   "xmrig"     { Install-Xmrig }   # used by the background service after an update
   "firewall"  { Set-Firewall (Read-Conf); Ok "Done. Check with: monmine doctor" }

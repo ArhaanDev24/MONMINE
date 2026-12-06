@@ -35,7 +35,9 @@ curl -fsSL https://monmine.vercel.app/install.sh | bash
 irm https://monmine.vercel.app/install.ps1 | iex
 ```
 
-This downloads MONMINE into your home folder (`~/MONMINE` or `%USERPROFILE%\MONMINE`) and opens the setup. Running the command again just opens MONMINE.
+This downloads MONMINE into your home folder (`~/MONMINE` or `%USERPROFILE%\MONMINE`) and opens the setup. Running the command again updates MONMINE and keeps your settings.
+
+After that, just type **`monmine`** in any terminal. It first checks for a new version (and installs it, keeping your settings), then opens.
 
 <details><summary>Other ways: straight from GitHub, git clone or ZIP</summary>
 
@@ -150,7 +152,7 @@ You rarely need these, because the menu does everything.
 | `monmine wallet` | Change the group's wallet or pool (on the hub) |
 | `monmine tune` | Find the fastest thread count for this PC |
 | `monmine logs` / `update` / `uninstall` | Miner log / update MONMINE / remove MONMINE |
-| `monmine defender` | Windows: allow the miner in Windows Security (asks first) |
+| `monmine defender` | Windows: open Windows Security to allow the miner |
 | `monmine setup` | Run the setup again (create or join a different group) |
 | `monmine firewall` | Re-apply the hub's firewall settings |
 
@@ -182,10 +184,10 @@ The usual suspects:
 ## Good to know
 
 - **Fees:** the pool takes about 0.6–1%. PCs that use the official XMRig build (Windows, or a Mac without Homebrew) keep a 1% XMRig dev fee. Compiled builds use 0%.
-- **Windows Security says "Trojan" / "CoinMiner":** Windows reports **every** Monero miner like this, because criminals hide miners on other people's PCs. MONMINE uses the official open-source [XMRig](https://github.com/xmrig/xmrig) and checks its SHA-256 against XMRig's published list before installing it.
-  - During setup MONMINE **asks** whether to allow its miner folder (`MONMINE\build\bin`) in Windows Security. It never does it without asking, and it allows nothing else.
-  - If Windows already removed it: **Windows Security → Virus & threat protection → Protection history**, click the *xmrig.exe* entry → **Actions → Allow on device** (or **Restore**). Then run the install command again, or `monmine start`. `monmine doctor` shows what Windows Security flagged. `monmine defender` asks again.
-  - MONMINE no longer installs XMRig's *WinRing0* driver (flagged as *HackTool:WinRing0*, a known-vulnerable driver). It removes the file from earlier installs. A *WinRing0* entry in Protection history can be ignored.
+- **Windows Security says "Trojan" / "CoinMiner":** Windows reports **every** Monero miner like this, because criminals hide miners on other people's PCs. MONMINE uses the official open-source [XMRig](https://github.com/xmrig/xmrig) and checks its SHA-256 against XMRig's published list before installing it. MONMINE never changes Windows Security settings itself: you decide.
+  - To allow it: **Windows Security → Virus & threat protection → Protection history**, click the *xmrig.exe* entry (in `MONMINE\build\bin`) → **Actions → Allow on device** (or **Restore**). Then type `monmine`. `monmine defender` opens that page for you, and `monmine doctor` shows what Windows Security flagged.
+  - Allow only *xmrig.exe* in MONMINE's folder. Don't turn Windows Security off.
+  - MONMINE no longer installs XMRig's *WinRing0* driver (flagged as *HackTool:WinRing0*, a known-vulnerable driver) and removes it from earlier installs. Leave a *WinRing0* entry blocked.
   - Another antivirus: allow the same folder there.
 - **Firewall:** the hub needs TCP `8080`–`8089` and UDP `18089` open to your local network. MONMINE opens them itself on macOS, Windows (local network only, even on *Public* networks) and Linux (ufw or firewalld).
 - **Security:** each PC's XMRig API listens only on that PC. The hub accepts only requests that carry the group's secret key. On Linux the miner runs as root, and on Windows as SYSTEM, because the speed-ups need it. Only run MONMINE on computers you own.

@@ -46,5 +46,14 @@
   # downloaded files are marked "from the internet"; MONMINE's own scripts must run
   Get-ChildItem $Dest -Recurse -File | Unblock-File
   Say $(if ($Update) { "Updated" } else { "Downloaded" })
+  # `monmine` works in every new terminal, and in this one right away
+  $scope = if (([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)) { "Machine" } else { "User" }
+  $path = [Environment]::GetEnvironmentVariable("Path", $scope)
+  if ((($path -split ";") -notcontains $Dest)) {
+    [Environment]::SetEnvironmentVariable("Path", (($path.TrimEnd(";")) + ";" + $Dest), $scope)
+  }
+  if ((($env:Path -split ";") -notcontains $Dest)) { $env:Path = $env:Path.TrimEnd(";") + ";" + $Dest }
+  Say "From now on, just type: monmine"
   & (Join-Path $Dest "monmine.cmd")
 }

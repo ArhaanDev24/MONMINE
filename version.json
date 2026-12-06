@@ -1,10 +1,10 @@
 {
-  "version": "3.2.2",
+  "version": "3.2.3",
   "date": "2026-12-06",
   "xmrig": "v6.27.0",
   "notes": [
-    "Windows: no longer installs the WinRing0 driver that Windows Security flags",
-    "Windows: asks before allowing the miner in Windows Security, and brings the miner back if Windows removed it",
-    "monmine doctor shows what Windows Security flagged and how to allow the miner"
+    "Typing monmine checks for a new version first, installs it, then opens",
+    "Windows: the monmine command works right after installing",
+    "Windows: MONMINE no longer changes Windows Security settings; it shows you how to allow the miner"
   ]
 }
