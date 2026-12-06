@@ -29,7 +29,8 @@ def fetch_json(url, headers=None, timeout=4):
 
 
 def node_stats(node):
-    host = "127.0.0.1" if node == "local" else node
+    # NODES entries look like: local | host | user@host | win:host | win:user@host
+    host = "127.0.0.1" if node == "local" else node.split(":", 1)[-1].split("@")[-1]
     headers = {"Authorization": "Bearer " + API_TOKEN} if API_TOKEN else {}
     try:
         s = fetch_json("http://%s:%d/2/summary" % (host, API_PORT), headers)

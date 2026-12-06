@@ -79,7 +79,8 @@ def main():
         "randomx": {
             "init": -1,
             "init-avx2": -1,
-            "mode": "fast",  # full 2 GB dataset: ~2x faster than light mode
+            # fast = full 2 GB dataset (~2x faster); light = 256 MB, for PCs with little RAM
+            "mode": env("RX_MODE", "fast") or "fast",
             "1gb-pages": True,
             "rdmsr": True,
             "wrmsr": True,  # MSR boost on Intel/AMD when run as root on Linux

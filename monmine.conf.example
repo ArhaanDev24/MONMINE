@@ -15,12 +15,14 @@ POOL_TLS="true"
 BACKUP_POOL_URL="pool.hashvault.pro:443"
 BACKUP_POOL_TLS="true"
 
-# Cluster nodes. Use "local" for the Mac you run the commands from, and the
-# hostname / IP of every other Mac (Remote Login must be enabled on them).
-# Example with two Mac minis, controlled from the first one:
-#   NODES="local mac-mini-2.local"
+# Cluster nodes: every PC that mines for this wallet. Formats:
+#   local            the computer you run the commands from (Mac or Linux)
+#   host / user@host a Mac or Linux PC reachable over SSH
+#   win:host         a Windows PC with OpenSSH server (windows\monmine.ps1 enable-ssh)
+# Hosts can be names (mac-mini-2.local) or IPs. Easiest: monmine cluster add <node>
+# Example:  NODES="local mac-mini-2.local me@192.168.1.40 win:Gamer@192.168.1.55"
 NODES="local"
-# SSH user on the remote nodes (empty = same as your current user).
+# Default SSH user on remote nodes (empty = your current user; user@host overrides).
 SSH_USER=""
 # Where the project is copied on remote nodes (relative to their home dir).
 REMOTE_DIR="MONMINE"
@@ -32,7 +34,18 @@ THREADS="auto"
 # dedicated miners, so a high priority is fine.
 CPU_PRIORITY="3"
 
-# Developer donation in % (0 = everything goes to you). XMRig is free
+# RandomX memory mode: "auto" uses fast (2 GB dataset) with >= 3.5 GB RAM and
+# light (256 MB, ~half speed) on old PCs with less RAM. Or force fast / light.
+RX_MODE="auto"
+
+# How XMRig is installed on Mac/Linux: "auto" compiles it (0% fee possible) and
+# falls back to the official checksum-verified release (1% minimum fee) if the
+# PC can't compile; "source" or "prebuilt" force one. Windows always uses the
+# official release.
+BUILD_MODE="auto"
+
+# Developer donation in % (0 = everything goes to you; official binaries
+# used on Windows / prebuilt installs can't go below 1). XMRig is free
 # software; consider setting 1 to support its developers.
 DONATE_LEVEL="0"
 
