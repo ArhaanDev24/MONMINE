@@ -1,10 +1,10 @@
 {
-  "version": "3.3",
+  "version": "3.4",
   "date": "2026-12-06",
   "xmrig": "v6.27.0",
   "notes": [
-    "Mining modes: Full speed, Balanced, Eco / quiet and Night, for all PCs or one",
-    "Electricity: power per PC (measured on Macs and Linux), kWh and cost per day, and whether mining pays off",
-    "Fixed black lines through the miners and the potato in the terminal"
+    "Stay awake: choose 'until switched off' to keep a PC mining with the lid closed and on battery (monmine awake always, menu [Z], or the web dashboard)",
+    "Web dashboard: a Stay awake menu for all PCs and one per PC",
+    "monmine doctor shows the sleep setting"
   ]
 }

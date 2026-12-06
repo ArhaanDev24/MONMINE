@@ -68,6 +68,7 @@ DEFAULTS = {
     "MODE": "",                 # group mining mode: full | balanced | eco | night ("" = automatic)
     "POWER_PRICE": "",          # electricity price per kWh (group setting), e.g. 8
     "CURRENCY": "USD",          # currency of POWER_PRICE, e.g. INR, USD, EUR
+    "AWAKE": "",                # group sleep setting: always | plugged | off ("" = plugged)
 }
 
 # ── mining modes ─────────────────────────────────────────────────────────────
@@ -102,6 +103,122 @@ def mode_label(chosen, now=None):
     if chosen == "night" and now:
         return "%s (%s now)" % (name, MODES[now][0].split(" /")[0].lower())
     return name
+
+# ── stay awake: when a PC may sleep ─────────────────────────────────────────
+AWAKE = {
+    "always": ("Until switched off", "never sleeps, not even with the lid closed or on battery: "
+               "it mines until you shut it down"),
+    "plugged": ("While plugged in", "no sleep while charging; on battery it sleeps and rests as usual"),
+    "off": ("Normal sleep", "the PC sleeps as usual and mines while it's awake"),
+}
+AWAKE_ORDER = ("always", "plugged", "off")
+BATTERY_FLOOR = 15  # "until switched off" stops mining below this battery %, so the laptop can shut down cleanly
+
+
+def resolve_awake(group=None, pc_awake=""):
+    """This PC's own choice on the hub, otherwise the group's, otherwise 'plugged'."""
+    for v in (pc_awake, (group or {}).get("AWAKE", "")):
+        if v in AWAKE:
+            return v
+    return "plugged"
+
+
+def battery_percent():
+    """Battery charge in %, or None if unknown / no battery."""
+    try:
+        if IS_WINDOWS:
+            import ctypes
+
+            class SPS(ctypes.Structure):
+                _fields_ = [("ACLineStatus", ctypes.c_byte), ("BatteryFlag", ctypes.c_byte),
+                            ("BatteryLifePercent", ctypes.c_ubyte), ("SystemStatusFlag", ctypes.c_byte),
+                            ("BatteryLifeTime", ctypes.c_ulong), ("BatteryFullLifeTime", ctypes.c_ulong)]
+            st = SPS()
+            ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st))
+            return None if st.BatteryLifePercent > 100 else int(st.BatteryLifePercent)
+        if platform.system() == "Darwin":
+            import re
+            out = subprocess.check_output(["pmset", "-g", "batt"], stderr=subprocess.DEVNULL).decode()
+            m = re.search(r"(\d+)%", out)
+            return int(m.group(1)) if m else None
+        base = "/sys/class/power_supply"
+        for n in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+            if n.startswith("BAT"):
+                with open(os.path.join(base, n, "capacity")) as f:
+                    return int(f.read().strip())
+    except Exception:
+        pass
+    return None
+
+
+def awake_commands(want, laptop, system=None, was=None):
+    """The commands that put this PC's sleep settings in line with `want`
+    (run as root / SYSTEM by the background service). Battery and lid settings
+    are only put back when leaving "always" (was), so your own stay untouched."""
+    undo = was == "always"
+    system = system or platform.system()
+    if system == "Darwin":
+        if want == "always":   # disablesleep also keeps a MacBook awake with the lid closed
+            return [["/usr/bin/pmset", "-a", "sleep", "0", "disksleep", "0", "powernap", "0"],
+                    ["/usr/bin/pmset", "-a", "disablesleep", "1"]]
+        if want == "plugged":
+            cmds = [["/usr/bin/pmset", "-a", "disablesleep", "0"]]
+            if laptop:
+                return cmds + [["/usr/bin/pmset", "-c", "sleep", "0", "disksleep", "0", "powernap", "0"]] + \
+                    ([["/usr/bin/pmset", "-b", "sleep", "10"]] if undo else [])
+            return cmds + [["/usr/bin/pmset", "-a", "sleep", "0", "disksleep", "0", "powernap", "0"]]
+        return [["/usr/bin/pmset", "-a", "disablesleep", "0"],
+                ["/usr/bin/pmset", "-c", "sleep", "10"], ["/usr/bin/pmset", "-b", "sleep", "10"]]
+    if system == "Windows":
+        pc = ["powercfg", "/change"]
+        def lid(ac, dc):  # 0 = do nothing, 1 = sleep; dc None = leave the battery setting alone
+            out = [["powercfg", "/setacvalueindex", "SCHEME_CURRENT", "SUB_BUTTONS", "LIDACTION", str(ac)]]
+            if dc is not None:
+                out.append(["powercfg", "/setdcvalueindex", "SCHEME_CURRENT", "SUB_BUTTONS", "LIDACTION", str(dc)])
+            return out + [["powercfg", "/setactive", "SCHEME_CURRENT"]]
+        if want == "always":
+            return [pc + ["standby-timeout-ac", "0"], pc + ["standby-timeout-dc", "0"],
+                    pc + ["hibernate-timeout-ac", "0"], pc + ["hibernate-timeout-dc", "0"]] + (lid(0, 0) if laptop else [])
+        if want == "plugged":
+            return [pc + ["standby-timeout-ac", "0"], pc + ["hibernate-timeout-ac", "0"]] + \
+                ([pc + ["standby-timeout-dc", "15"]] if undo else []) + (lid(0, 1 if undo else None) if laptop else [])
+        return [pc + ["standby-timeout-ac", "30"], pc + ["standby-timeout-dc", "15"]] + (lid(1, 1) if laptop else [])
+    # Linux (systemd)
+    targets = ["sleep.target", "suspend.target", "hibernate.target", "hybrid-sleep.target"]
+    if want == "always" or (want == "plugged" and not laptop):
+        mask = ["systemctl", "mask", "-q"] + targets
+    else:
+        mask = ["systemctl", "unmask", "-q"] + targets
+    return [mask, ["systemctl", "kill", "-s", "HUP", "systemd-logind"]]
+
+
+LOGIND_CONF = "/etc/systemd/logind.conf.d/90-monmine.conf"
+
+
+def apply_awake(want, laptop, was=None):
+    """Apply the sleep setting. Returns (ok, message). Needs root / SYSTEM."""
+    system = platform.system()
+    if system == "Linux":
+        lines = {"always": "HandleLidSwitch=ignore\nHandleLidSwitchExternalPower=ignore\nHandleLidSwitchDocked=ignore\n",
+                 "plugged": "HandleLidSwitchExternalPower=ignore\n" if laptop else ""}.get(want, "")
+        try:
+            if lines:
+                os.makedirs(os.path.dirname(LOGIND_CONF), exist_ok=True)
+                with open(LOGIND_CONF, "w") as f:
+                    f.write("[Login]\n" + lines)
+            elif os.path.exists(LOGIND_CONF):
+                os.remove(LOGIND_CONF)
+        except OSError as e:
+            return False, "can't change the lid setting (%s)" % e
+    failed = 0
+    for cmd in awake_commands(want, laptop, system, was):
+        try:
+            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30,
+                           **({"creationflags": 0x08000000} if IS_WINDOWS else {}))
+        except Exception:
+            failed += 1
+    return failed == 0, AWAKE[want][0]
+
 
 POOLS = [
     # (name, url, tls, note)

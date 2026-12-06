@@ -280,6 +280,11 @@ def check_mining(r, cfg):
         r.info("power while mining: about %.0f W (%s), %.2f kWh a day · mode: %s" % (
             agent["power_w"], "measured" if agent.get("power_src") == "measured" else "estimated from the CPU",
             agent["power_w"] * 24 / 1000, mm.mode_label(agent.get("mode") or "full", agent.get("mode_now"))))
+    awake = agent.get("awake") or "plugged"
+    r.info("stay awake: %s (%s) · change with: monmine awake" % (mm.AWAKE.get(awake, mm.AWAKE["plugged"])[0].lower(),
+                                                                mm.AWAKE.get(awake, mm.AWAKE["plugged"])[1]))
+    if awake != "always" and cfg.get("LAPTOP") == "1" and platform.system() == "Darwin":
+        r.info("MacBooks sleep when the lid closes. To keep mining with it closed: monmine awake always")
     if not agent.get("mining"):
         return
     try:

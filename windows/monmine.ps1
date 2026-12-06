@@ -348,8 +348,10 @@ function Cmd-Uninstall {
   Get-NetFirewallRule -DisplayName "MONMINE hub*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
   $path = [Environment]::GetEnvironmentVariable("Path", "Machine")
   [Environment]::SetEnvironmentVariable("Path", (($path -split ";") | Where-Object { $_ -and $_ -ne $Root }) -join ";", "Machine")
+  powercfg /change standby-timeout-dc 15 | Out-Null   # undo "stay awake: until switched off"
   if ((Read-Conf).LAPTOP -eq "1") {   # lid closes = sleep again while charging
     powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 1 | Out-Null
+    powercfg /setdcvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 1 | Out-Null
     powercfg /setactive SCHEME_CURRENT | Out-Null
   }
   Ok "MONMINE removed from this PC. Delete the $Root folder to remove everything."
@@ -375,8 +377,10 @@ function Cmd-Remove {
   Step "Power settings back to Windows defaults (sleep after 30 min when plugged in)"
   powercfg /change standby-timeout-ac 30 | Out-Null
   powercfg /change hibernate-timeout-ac 0 | Out-Null
+  powercfg /change standby-timeout-dc 15 | Out-Null
   if ((Read-Conf).LAPTOP -eq "1") {   # closing the lid sleeps again while charging
     powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 1 | Out-Null
+    powercfg /setdcvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 1 | Out-Null
     powercfg /setactive SCHEME_CURRENT | Out-Null
   }
   # MONMINE 3.2 and older added a Windows Security folder exclusion: take it away again

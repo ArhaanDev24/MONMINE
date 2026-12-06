@@ -122,7 +122,7 @@ MONMINE detects laptops by itself and sets them up so the laptop stays usable:
 
 - It **mines only while the charger is plugged in**, and stops as soon as the laptop runs on battery.
 - It uses **about half the CPU**, at low priority, so the laptop stays cool and responsive. You can switch to *Full speed* in **Settings**.
-- **Windows and Linux** laptops keep mining with the lid closed while plugged in. A **MacBook** always sleeps when the lid closes, so leave the lid open.
+- **Windows and Linux** laptops keep mining with the lid closed while plugged in. A **MacBook** sleeps when the lid closes, unless you choose *Until switched off* (see [Stay awake](#stay-awake)).
 
 ## What else you get
 
@@ -155,6 +155,7 @@ You rarely need these, because the menu does everything.
 | `monmine uninstall` | Remove the background service, keep the folder and settings |
 | `monmine mode` [full\|balanced\|eco\|night] | Mining mode for this PC (no argument: choose for all PCs or one) |
 | `monmine power` | Electricity use and cost; set your price per kWh |
+| `monmine awake` [always\|plugged\|off] | Stay awake: mine until switched off, only while plugged in, or let the PC sleep |
 | `monmine remove` | **Delete MONMINE completely** from this PC (asks you to type DELETE) |
 | `monmine defender` | Windows: open Windows Security to allow the miner |
 | `monmine setup` | Run the setup again (create or join a different group) |
@@ -196,7 +197,19 @@ Choose how hard each PC works: **`monmine` → [M] Mining mode**, the dashboard 
 | **Eco / quiet** | About half the CPU at the lowest priority: cool, quiet fans, less electricity. Default on laptops. |
 | **Night** | Eco from 08:00 to 22:00, Full speed from 22:00 to 08:00 (each PC's own clock). |
 
-Set one mode for all PCs, or give a single PC its own. Laptops never mine on battery, whatever the mode.
+Set one mode for all PCs, or give a single PC its own. Laptops don't mine on battery, whatever the mode, unless *Stay awake* is set to *Until switched off*.
+
+## Stay awake
+
+A sleeping PC doesn't mine. Choose when each PC may sleep: **`monmine` → [Z] Stay awake**, the *Stay awake* menu on the web dashboard, or `monmine awake always` on a PC.
+
+| Setting | What it does |
+|---|---|
+| **Until switched off** (`always`) | Never sleeps: not when idle, not with the lid closed (MacBooks too), not on battery. It mines until you shut it down. Laptops pause below 15% battery so they can shut down cleanly. |
+| **While plugged in** (`plugged`) | The default. No sleep while charging; on battery the PC sleeps and rests as usual. |
+| **Normal sleep** (`off`) | The PC sleeps as it always did and mines while it's awake. |
+
+Set it for all PCs or give one PC its own. The background service changes the power settings itself (`pmset`, `powercfg` or systemd), within about 15 seconds. `monmine remove` puts them back. Don't carry a laptop in a bag while it's set to *Until switched off*: it stays on and gets hot.
 
 ## Electricity
 

@@ -32,7 +32,8 @@ CHECKIN_EVERY = 15
 NODE_TIMEOUT = 60        # a node is "offline" after this many seconds without a check-in
 REDISCOVER_AFTER = 120   # members look for a moved hub after this long without contact
 GROUP_KEYS = ("WALLET", "POOL_URL", "POOL_TLS", "BACKUP_POOL_URL", "BACKUP_POOL_TLS",
-              "DONATE_LEVEL", "CPU_PRIORITY", "UPDATE_TO", "MODE", "POWER_PRICE", "CURRENCY")
+              "DONATE_LEVEL", "CPU_PRIORITY", "UPDATE_TO", "MODE", "POWER_PRICE", "CURRENCY",
+              "AWAKE")
 UPDATE_CHECK_EVERY = 6 * 3600   # ask GitHub for a new MONMINE version this often
 UPDATE_RETRY = 1800             # a failed self-update is retried after 30 min
 # PIN guessing limits
@@ -139,10 +140,11 @@ class Hub:
                 "stats": stats, "last_seen": time.time(), "version": str(body.get("version", ""))[:20],
                 "latest": str(body.get("latest", "") or "")[:20],
                 "mode_now": str(body.get("mode_now", "") or "")[:10],
+                "awake_now": str(body.get("awake", "") or "")[:10],
                 "power_w": max(0.0, min(5000.0, float(body.get("power_w") or 0))),
                 "power_src": "measured" if body.get("power_src") == "measured" else "estimated",
             })
-            pc_mode = n.get("mode", "")
+            pc_mode, pc_awake = n.get("mode", ""), n.get("awake", "")
         if new:
             self.event("join", "%s joined the dig!" % n["name"])
         if stats and (stats.get("shares_good") or 0) > 0 and not self.first_share:
@@ -150,7 +152,7 @@ class Hub:
             self.event("share", "First share found by %s! The potato cracks." % n["name"])
         self.save()
         return {"mining": self.mining, "group": self.group_settings(), "group_name": self.cfg["GROUP_NAME"],
-                "name": name, "mode": pc_mode}
+                "name": name, "mode": pc_mode, "awake": pc_awake}
 
     def old_key(self, node_id):
         """A PC we know still uses the group's previous key (the hub was set up
@@ -216,6 +218,8 @@ class Hub:
                 "xmr_day": mm.xmr_per_day(hr[2] or hr[1] or hr[0], self.network),
                 "mode": n.get("mode") or self.cfg.get("MODE") or "", "pc_mode": n.get("mode", ""),
                 "mode_now": n.get("mode_now", ""),
+                "awake": n.get("awake_now") or n.get("awake") or self.cfg.get("AWAKE") or "plugged",
+                "pc_awake": n.get("awake", ""),
             })
             nd = nodes[-1]
             watts = n.get("power_w", 0.0) if nd["mining"] else 0.0
@@ -230,6 +234,7 @@ class Hub:
             "power": dict(power, currency=self.cfg.get("CURRENCY") or "USD",
                           price_set=bool(self.power_price()), xmr_price=self.price),
             "mode": self.cfg.get("MODE") or "",
+            "awake": self.cfg.get("AWAKE") or "",
             "group": self.cfg["GROUP_NAME"], "mining": self.mining, "nodes": nodes, "total": total,
             "online": sum(1 for n in nodes if n["online"]),
             "wallet": self.masked_wallet(), "pool": self.cfg["POOL_URL"], "wallet_set": bool(self.cfg["WALLET"]),
@@ -330,6 +335,26 @@ class Hub:
                     for n in self.nodes.values():
                         n.pop("mode", None)
                 self.event("mode", "All PCs now mine in %s mode" % (mm.MODES[mode][0] if mode else "automatic"))
+        if "awake" in body:
+            awake = str(body.get("awake") or "")
+            if awake not in mm.AWAKE and awake != "":
+                return {"error": "unknown sleep setting (use always, plugged or off)"}
+            label = mm.AWAKE[awake][0].lower() if awake else "the group's setting"
+            node = body.get("node")
+            if node:
+                with self.lock:
+                    if str(node) not in self.nodes:
+                        return {"error": "unknown PC"}
+                    self.nodes[str(node)]["awake"] = awake
+                    name = self.nodes[str(node)].get("name", "a PC")
+                self.event("awake", "%s now stays awake: %s" % (name, label))
+            else:
+                mm.save_values(mm.CONF, {"AWAKE": awake})
+                self.reload()
+                with self.lock:
+                    for n in self.nodes.values():
+                        n.pop("awake", None)
+                self.event("awake", "All PCs now stay awake: %s" % (label if awake else "while plugged in"))
         if "power_price" in body:
             try:
                 price = float(str(body.get("power_price") or "0").replace(",", "."))
@@ -501,6 +526,7 @@ class Agent:
         self.update_checked = 0
         self.update_tried = 0
         self.mode, self.mode_now = "", "full"
+        self.awake, self.awake_applied, self.awake_held = "plugged", None, None
         self.meter = mm.PowerMeter()
         self.power_w, self.power_src = 0.0, "estimated"
 
@@ -586,15 +612,53 @@ class Agent:
         self.proc = None
         self.config_hash = None
 
-    def keep_awake(self):
-        if platform.system() == "Darwin" and self.caffeinate is None:
-            # -s only works on AC power, so laptops on battery may still sleep normally
-            flags = "-is" if mm.load().get("LAPTOP") == "1" else "-ims"
-            self.caffeinate = subprocess.Popen(["/usr/bin/caffeinate", flags, "-w", str(os.getpid())])
+    def battery_ok(self):
+        pct = mm.battery_percent()
+        return pct is None or pct >= mm.BATTERY_FLOOR
+
+    def battery_status(self):
+        if self.awake == "always":
+            return "resting: battery below %d%% (plug in to mine)" % mm.BATTERY_FLOOR
+        return "resting: on battery (plug in to mine)"
+
+    def set_awake(self, want, laptop):
+        """Apply the stay-awake setting when it changes (and once at start)."""
+        self.awake = want
+        if self.awake_applied is None:  # what was applied before this start (survives restarts)
+            self.awake_applied = (mm.read_json(os.path.join(mm.RUN_DIR, "awake.json"), {}) or {}).get("applied", "")
+        if want != self.awake_applied:
+            ok, label = mm.apply_awake(want, laptop, self.awake_applied)
+            log("stay awake: %s%s" % (label.lower(), "" if ok else " (some power settings could not be changed)"))
+            self.awake_applied = want
+            try:
+                mm.write_json(os.path.join(mm.RUN_DIR, "awake.json"), {"applied": want, "at": time.time()}, mode=0o644)
+            except OSError:
+                pass
+        self.keep_awake(laptop)
+
+    def keep_awake(self, laptop=False):
+        """Hold off sleep while this process runs, as the setting allows."""
+        want = self.awake
+        if platform.system() == "Darwin":
+            # caffeinate -s only works on AC power; -i also blocks idle sleep on battery
+            flags = {"always": "-ims", "plugged": "-s" if laptop else "-ims"}.get(want)
+            if self.awake_held != flags:
+                if self.caffeinate:
+                    try:
+                        self.caffeinate.terminate()
+                    except OSError:
+                        pass
+                    self.caffeinate = None
+                if flags:
+                    self.caffeinate = subprocess.Popen(["/usr/bin/caffeinate", flags, "-w", str(os.getpid())])
+                self.awake_held = flags
         elif mm.IS_WINDOWS:
             import ctypes
             ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
-            ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
+            hold = want == "always" or (want == "plugged" and not (laptop and mm.on_battery()))
+            if self.awake_held != hold:
+                ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if hold else 0))
+                self.awake_held = hold
 
     def kill_stale(self):
         """Stop an XMRig left behind by a daemon that was killed hard, so a PC
@@ -698,10 +762,13 @@ class Agent:
     def step(self):
         cfg = mm.load()
         laptop = cfg.get("LAPTOP") == "1"
-        self.battery = laptop and mm.on_battery()
+        prev = mm.read_json(mm.STATE_FILE, {}) or {}
+        self.set_awake(mm.resolve_awake(prev.get("group"), prev.get("pc_awake", "")), laptop)
+        on_batt = laptop and mm.on_battery()
+        self.battery = on_batt and not (self.awake == "always" and self.battery_ok())
         if self.battery:
             self.stop_xmrig()
-            self.status = "resting: on battery (plug in to mine)"
+            self.status = self.battery_status()
         stats = self.local_stats(cfg)
         self.measure_power(cfg, stats)
         report = {
@@ -709,7 +776,7 @@ class Agent:
             "cpu": mm.cpu_name(), "ram_mb": mm.ram_mb(), "mining": self.running(),
             "status": self.status, "stats": stats, "version": mm.VERSION,
             "laptop": laptop, "battery": self.battery, "latest": self.latest,
-            "mode_now": self.mode_now, "power_w": round(self.power_w, 1), "power_src": self.power_src,
+            "mode_now": self.mode_now, "awake": self.awake, "power_w": round(self.power_w, 1), "power_src": self.power_src,
         }
         self.check_for_update()
         state = mm.read_json(mm.STATE_FILE, {}) or {}
@@ -725,7 +792,7 @@ class Agent:
                 mm.save_values(mm.LOCAL_CONF, {"WORKER_NAME": reply["name"]})
                 cfg["WORKER_NAME"] = reply["name"]
             state = {"mining": reply["mining"], "group": reply["group"], "at": time.time(),
-                     "pc_mode": reply.get("mode", "")}
+                     "pc_mode": reply.get("mode", ""), "pc_awake": reply.get("awake", "")}
             mm.write_json(mm.STATE_FILE, state)
             hub_ok = True
             self.key_rejected = False
@@ -758,7 +825,7 @@ class Agent:
             return
         if self.battery:
             self.stop_xmrig()
-            self.status = "resting: on battery (plug in to mine)"
+            self.status = self.battery_status()
             return
         if not state.get("mining", True):
             self.stop_xmrig()
@@ -784,7 +851,6 @@ class Agent:
                 self.status = "can't reach the mining pool: run 'monmine doctor'"
 
     def run(self):
-        self.keep_awake()
         self.kill_stale()
         while not self.stopping:
             try:
@@ -796,7 +862,7 @@ class Agent:
                               {"status": self.status, "mining": self.running(), "at": time.time(),
                                "hub_ok_at": self.hub_ok_at, "pid": os.getpid(),
                                "power_w": round(self.power_w, 1), "power_src": self.power_src,
-                               "mode": self.mode, "mode_now": self.mode_now}, mode=0o644)
+                               "mode": self.mode, "mode_now": self.mode_now, "awake": self.awake}, mode=0o644)
             except OSError:
                 pass
             for _ in range(CHECKIN_EVERY):
@@ -890,7 +956,9 @@ PAGE = r"""<!DOCTYPE html>
 <header><div><h1><span>MONMINE</span> <span id="gname" style="color:var(--fg)"></span></h1>
 <div class="mut" id="sub">loading…</div></div>
 <div style="margin-left:auto;display:flex;gap:8px;align-items:center"><label class="mut"><small>Mode for all PCs</small>
-<select id="gmode" onchange="setMode(null,this.value)"></select></label><button id="toggle" onclick="toggle()">…</button></div></header>
+<select id="gmode" onchange="setMode(null,this.value)"></select></label>
+<label class="mut"><small>Stay awake</small>
+<select id="gawake" onchange="setAwake(null,this.value)"></select></label><button id="toggle" onclick="toggle()">…</button></div></header>
 <div id="ubanner" hidden><span id="utext"></span> <button id="ubtn" onclick="updateAll()">Update all PCs</button></div>
 <div id="wcard" hidden>
  <h2>Connect your Monero wallet</h2>
@@ -919,7 +987,7 @@ PAGE = r"""<!DOCTYPE html>
 <div id="ecard"><span>Electricity price per kWh</span><input id="eprice" inputmode="decimal" placeholder="e.g. 8">
 <input id="ecur" maxlength="5" placeholder="USD"><button class="sec" onclick="setPrice()">Save</button><small class="mut" id="emsg"></small></div>
 <table><thead><tr><th>PC</th><th class="r">Now</th><th class="r">15 min</th>
-<th class="r">Shares</th><th class="r">Power</th><th>Mode</th><th class="r">Uptime</th><th>CPU</th></tr></thead><tbody id="rows"></tbody></table>
+<th class="r">Shares</th><th class="r">Power</th><th>Mode</th><th>Stay awake</th><th class="r">Uptime</th><th>CPU</th></tr></thead><tbody id="rows"></tbody></table>
 <p class="mut"><small>Refreshes every 5 s. Pool balance updates every few minutes. <a href="#" style="color:var(--mut)" onclick="localStorage.removeItem('mmkey');location.reload()">sign out</a></small></p>
 </main><script>
 const $=id=>document.getElementById(id);
@@ -948,6 +1016,11 @@ function modeSel(id,cur,auto){return `<select onchange="setMode(${id?`'${esc(id)
  `<option value=""${cur?'':' selected'}>${auto}</option>`+MODES.map(([k,l])=>`<option value="${k}"${cur===k?' selected':''}>${l}</option>`).join('')+'</select>'}
 async function setMode(node,mode){const j=await api('api/control',node?{mode:mode,node:node}:{mode:mode});
  toast(j.error?'✗ '+j.error:'✓ Saved: the PCs switch within ~15 seconds');tick()}
+const AWAKE=[['always','Until switched off'],['plugged','While plugged in'],['off','Normal sleep']];
+function awakeSel(id,cur,auto){return `<select onchange="setAwake(${id?`'${esc(id)}'`:'null'},this.value)">`+
+ (auto?`<option value=""${cur?'':' selected'}>${auto}</option>`:'')+AWAKE.map(([k,l])=>`<option value="${k}"${cur===k?' selected':''}>${l}</option>`).join('')+'</select>'}
+async function setAwake(node,v){const j=await api('api/control',node?{awake:v,node:node}:{awake:v});
+ toast(j.error?'✗ '+j.error:v==='always'?'✓ Saved: these PCs now mine until they are switched off (laptops too, lid closed and on battery)':'✓ Saved: the PCs change their sleep settings within ~15 seconds');tick()}
 async function setPrice(){const j=await api('api/control',{power_price:$('eprice').value.trim()||'0',currency:$('ecur').value.trim()||'USD'});
  $('emsg').textContent=j.error?'✗ '+j.error:'✓ saved';$('emsg').style.color=j.error?'var(--bad)':'var(--ok)';tick()}
 async function toggle(){if(data.mining&&!confirm('Stop mining on ALL PCs in the group?'))return;await api('api/control',{mining:!data.mining});tick()}
@@ -997,6 +1070,7 @@ async function tick(){
   if(document.activeElement!==$('eprice')&&document.activeElement!==$('ecur')){
    if(!$('eprice').value&&p.price_set&&p.cost_day!=null&&p.kwh_day)$('eprice').value=+(p.cost_day/p.kwh_day).toFixed(4);
    if(!$('ecur').value)$('ecur').value=cur}
+  if(document.activeElement!==$('gawake'))$('gawake').innerHTML=awakeSel(null,d.awake||'plugged','').replace(/^<select[^>]*>|<\/select>$/g,'');
   if(document.activeElement!==$('gmode'))$('gmode').innerHTML=modeSel(null,d.mode||'','Automatic').replace(/^<select[^>]*>|<\/select>$/g,'');
   const busy=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#rows');
   if(!busy)$('rows').innerHTML=d.nodes.map(n=>{const cls=!n.online?'off':n.mining?'on':'pause';
@@ -1005,6 +1079,7 @@ async function tick(){
    <td class="r">${n.shares_good} / ${n.shares_total}</td>
    <td class="r">${n.power_w?(n.power_src==='measured'?'':'~')+watts(n.power_w)+'<br><small>'+(n.kwh_day||0).toFixed(2)+' kWh/day</small>':'–'}</td>
    <td>${modeSel(n.id,n.pc_mode||'','Group ('+(MODES.find(m=>m[0]===d.mode)||['','Automatic'])[1]+')')}${n.mode_now&&n.mode==='night'?'<br><small>'+(n.mode_now==='full'?'full speed now':'eco now')+'</small>':''}</td>
+   <td>${awakeSel(n.id,n.pc_awake||'','Same as group')}</td>
    <td class="r">${n.online?up(n.uptime):'–'}</td>
    <td><small>${esc(n.cpu)}${n.threads?' · '+n.threads+' thr':''}</small></td></tr>`}).join('');
  }catch(e){if(e===401){localStorage.removeItem('mmkey');key=null;$('app').hidden=true;$('login').hidden=false}else $('sub').textContent='hub unreachable: '+e}

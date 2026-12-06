@@ -366,7 +366,8 @@ cmd_stop() {
 cmd_uninstall() {
   cmd_stop || true
   case "$(service_kind)" in
-    launchd) as_root launchctl enable "system/$LABEL" 2>/dev/null || true; as_root rm -f "$PLIST" ;;
+    launchd) as_root launchctl enable "system/$LABEL" 2>/dev/null || true; as_root rm -f "$PLIST"
+      as_root pmset -a disablesleep 0 >/dev/null 2>&1 || true ;;  # "stay awake: until switched off" lets the lid work again
     systemd)
       as_root rm -f "$UNIT" /etc/sysctl.d/90-monmine.conf /etc/systemd/logind.conf.d/90-monmine.conf
       as_root systemctl daemon-reload
@@ -393,6 +394,7 @@ cmd_remove() { # everything MONMINE put on this PC, then the folder itself (tui.
   [ -L "$LINK" ] && as_root rm -f "$LINK"
   if [ "$OS" = Darwin ]; then
     step "Power settings back to Apple's defaults"
+    as_root pmset -a disablesleep 0 >/dev/null 2>&1 || true
     as_root pmset restoredefaults >/dev/null 2>&1 || warn "pmset restoredefaults failed (non-fatal)"
   else
     as_root rm -f /etc/sysctl.d/90-monmine.conf /etc/systemd/logind.conf.d/90-monmine.conf
@@ -527,6 +529,7 @@ ${O}${B}MONMINE${N} — Monero mining for every PC you own, pooled into one wall
   ${B}monmine doctor${N}          check everything and explain how to fix problems
   ${B}monmine mode${N} [m]        mining mode: full, balanced, eco or night
   ${B}monmine power${N}           electricity use and cost; set your price per kWh
+  ${B}monmine awake${N} [a]       stay awake: always (until switched off), plugged or off
   ${B}monmine demo${N}            preview the dashboard with pretend PCs
 
   ${B}monmine tune${N} [sec]      benchmark thread counts for the best hashrate
@@ -543,7 +546,7 @@ main() {
   case "$cmd" in
     "") tui ;;
     firewall) load_conf; if [ "$ROLE" = hub ]; then hub_firewall; info "Done. Check with: monmine doctor"; else info "Only the hub PC needs firewall changes."; fi ;;
-    setup|dashboard|status|code|wallet|demo|doctor|mode|power|electricity) tui "$cmd" "$@" ;;
+    setup|dashboard|status|code|wallet|demo|doctor|mode|power|electricity|awake|sleep) tui "$cmd" "$@" ;;
     group) tui group "$@" ;;
     install) cmd_install ;;
     build) cmd_build ;;

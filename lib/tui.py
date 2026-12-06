@@ -1076,6 +1076,82 @@ def mode_screen(cfg):
     pause()
 
 
+def awake_screen(cfg):
+    clear()
+    header("%sStay awake%s" % (BOLD, RESET))
+    data, err = fetch(cfg, timeout=3)
+    if not data:
+        bad_line("Can't reach the hub: %s" % err)
+        pause()
+        return
+    group = data.get("awake") or ""
+    print("  Group setting: %s%s%s\n" % (BOLD, mm.AWAKE[group or "plugged"][0], RESET))
+    for key in mm.AWAKE_ORDER:
+        print("    %s%-19s%s %s" % (BOLD, mm.AWAKE[key][0], RESET, mm.AWAKE[key][1]))
+    print()
+    nodes = data["nodes"][:9]
+    for i, n in enumerate(nodes, 1):
+        print("    %s[%d]%s %-16s %s%s" % (ORANGE, i, RESET, n["name"][:16], mm.AWAKE.get(n.get("awake"), mm.AWAKE["plugged"])[0],
+                                        DIM + "  (own setting)" + RESET if n.get("pc_awake") else ""))
+    print()
+    opts = [("a", "Set it for all PCs", "")] + \
+           [(str(i), n["name"][:16], "set this PC's own setting") for i, n in enumerate(nodes, 1)] + [("b", "Back", "")]
+    k = choose(opts)
+    if k == "b":
+        return
+    print()
+    opts = [(key[0], mm.AWAKE[key][0], mm.AWAKE[key][1]) for key in mm.AWAKE_ORDER]
+    if k != "a":
+        opts.append(("g", "Same as the group", ""))
+    kk = choose(opts, "Stay awake")
+    awake = "" if kk == "g" else next(key for key in mm.AWAKE_ORDER if key[0] == kk)
+    body = {"awake": awake} if k == "a" else {"awake": awake, "node": nodes[int(k) - 1]["id"]}
+    try:
+        r = mm.hub_call(cfg, "/api/control", body)
+        if r.get("error"):
+            bad_line(r["error"])
+        else:
+            ok_line("Saved. The PCs change their sleep settings within about 15 seconds.")
+            if awake == "always":
+                note("Laptops now keep mining with the lid closed and on battery (they rest below %d%%)." % mm.BATTERY_FLOOR)
+                note("Don't put a running laptop in a bag: it stays on and gets hot.")
+    except Exception as e:
+        bad_line("The hub didn't answer: %s" % e)
+    pause()
+
+
+def awake_cli(cfg, args):
+    """monmine awake [always|plugged|off|group]: this PC's own sleep setting."""
+    if not args:
+        return awake_screen(cfg) or 0
+    want = args[0].lower()
+    want = {"on": "always", "yes": "always", "forever": "always", "nonstop": "always", "charging": "plugged",
+            "ac": "plugged", "no": "off", "sleep": "off", "normal": "off", "group": "", "auto": ""}.get(want, want)
+    if want not in mm.AWAKE and want != "":
+        print("Choose: always (until switched off), plugged (while plugged in), off (normal sleep), or group")
+        return 1
+    nid = mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID")
+    try:
+        r = mm.hub_call(cfg, "/api/control", {"awake": want, "node": nid})
+    except Exception as e:
+        print("The hub didn't answer: %s" % e)
+        return 1
+    if r.get("error"):
+        print(r["error"])
+        return 1
+    if want:
+        print("This PC: %s. %s (within ~15 seconds)." % (mm.AWAKE[want][0], mm.AWAKE[want][1][0].upper() + mm.AWAKE[want][1][1:]))
+    else:
+        print("This PC now follows the group's setting (within ~15 seconds).")
+    return 0
+
+
+def awake_hint(data, me):
+    if me and me.get("awake"):
+        return "this PC: " + mm.AWAKE.get(me["awake"], mm.AWAKE["plugged"])[0].lower()
+    return mm.AWAKE[(data or {}).get("awake") or "plugged"][0].lower()
+
+
 def power_screen(cfg):
     clear()
     header("%sElectricity%s" % (BOLD, RESET))
@@ -1120,7 +1196,8 @@ def settings_menu(cfg):
         opts.append(("p", "Change the group PIN", "current: %s (PCs that already joined keep working)" % cfg["GROUP_PIN"]))
         opts.append(("o", "Remove offline PCs from the list", ""))
     opts += [("m", "Mining mode", "Full speed, Balanced, Eco or Night, for all PCs or one"),
-             ("e", "Electricity price", "to see what mining costs and whether it pays off")]
+             ("e", "Electricity price", "to see what mining costs and whether it pays off"),
+             ("z", "Stay awake", "mine until the PC is switched off, only while plugged in, or let it sleep")]
     opts += [("t", "Tune for max speed", "benchmark thread counts (~5 min)"),
              ("u", "Update MONMINE", ""), ("s", "Run setup again", "create or join a different group"),
              ("x", "Remove MONMINE completely from this PC", ""), ("b", "Back", "")]
@@ -1141,6 +1218,8 @@ def settings_menu(cfg):
         mode_screen(cfg)
     elif k == "e":
         power_screen(cfg)
+    elif k == "z":
+        awake_screen(cfg)
     elif k == "t":
         run_bin("tune")
         pause()
@@ -1359,6 +1438,7 @@ def menu():
              else ORANGE + "connect your wallet to start mining!" + RESET),
             ("m", "Mining mode", mode_hint(data, me)),
             ("e", "Electricity", power_hint(data)),
+            ("z", "Stay awake", awake_hint(data, me)),
             ("c", "Check everything", "finds and explains connection or pool problems"),
             ("l", "Logs", ""),
             ("x", "Settings", "PIN, tune, update, remove"),
@@ -1386,6 +1466,8 @@ def menu():
             mode_screen(cfg)
         elif k == "e":
             power_screen(cfg)
+        elif k == "z":
+            awake_screen(cfg)
         elif k == "u":
             update_screen(cfg)
         elif k == "c":
@@ -1500,6 +1582,8 @@ def main():
             return mode_cli(cfg, args[1:])
         if cmd in ("power", "electricity"):
             return power_screen(cfg) or 0
+        if cmd in ("awake", "sleep"):
+            return awake_cli(cfg, args[1:])
         if cmd == "group" and len(args) > 1 and args[1] in ("start", "stop"):
             return group_control(cfg, args[1] == "start")
         print("unknown command; see: monmine help")
