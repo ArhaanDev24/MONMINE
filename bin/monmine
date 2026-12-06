@@ -280,7 +280,6 @@ tune_system() {
       step "Power: never sleep, restart after a power cut, wake on LAN"
       as_root pmset -a sleep 0 disksleep 0 powernap 0 autorestart 1 womp 1 >/dev/null 2>&1 || warn "pmset failed (non-fatal)"
     fi
-    [ "$ROLE" = hub ] && mac_firewall
   else
     local pages=1280
     if [ "$(python3 -c 'import sys; sys.path.insert(0,"'"$MONMINE_HOME"'/lib"); import mm; print(mm.rx_mode(mm.load()))')" = light ]; then
@@ -298,14 +297,22 @@ tune_system() {
     elif has_systemd; then
       as_root systemctl mask -q sleep.target suspend.target hibernate.target hybrid-sleep.target 2>/dev/null || true
     fi
-    if [ "$ROLE" = hub ] && command -v ufw >/dev/null && as_root ufw status 2>/dev/null | grep -q "Status: active"; then
-      step "Firewall: allowing MONMINE hub ports"
-      as_root ufw allow 8080:8089/tcp >/dev/null; as_root ufw allow 18089/udp >/dev/null
-    fi
-    if [ "$ROLE" = hub ] && command -v firewall-cmd >/dev/null && as_root firewall-cmd --state >/dev/null 2>&1; then
-      as_root firewall-cmd -q --permanent --add-port=8080-8089/tcp --add-port=18089/udp && as_root firewall-cmd -q --reload
-    fi
   fi
+  [ "$ROLE" = hub ] && hub_firewall
+  return 0
+}
+
+hub_firewall() { # let other PCs on the network reach the hub (TCP 8080-8089, UDP 18089)
+  if [ "$OS" = Darwin ]; then mac_firewall; return 0; fi
+  if command -v ufw >/dev/null && as_root ufw status 2>/dev/null | grep -q "Status: active"; then
+    step "Firewall (ufw): allowing MONMINE hub ports"
+    as_root ufw allow 8080:8089/tcp >/dev/null; as_root ufw allow 18089/udp >/dev/null
+  fi
+  if command -v firewall-cmd >/dev/null && as_root firewall-cmd --state >/dev/null 2>&1; then
+    step "Firewall (firewalld): allowing MONMINE hub ports"
+    as_root firewall-cmd -q --permanent --add-port=8080-8089/tcp --add-port=18089/udp && as_root firewall-cmd -q --reload
+  fi
+  return 0
 }
 
 service_running() {
@@ -469,6 +476,7 @@ ${O}${B}MONMINE${N} — Monero mining for every PC you own, pooled into one wall
   ${B}monmine group start${N}     start mining on every PC in the group
   ${B}monmine group stop${N}      stop mining on every PC in the group
   ${B}monmine code${N}            show the PIN to add more PCs
+  ${B}monmine doctor${N}          check everything and explain how to fix problems
   ${B}monmine demo${N}            preview the dashboard with pretend PCs
 
   ${B}monmine tune${N} [sec]      benchmark thread counts for the best hashrate
@@ -483,7 +491,8 @@ main() {
   local cmd="${1:-}"; [ $# -gt 0 ] && shift
   case "$cmd" in
     "") tui ;;
-    setup|dashboard|status|code|wallet|demo) tui "$cmd" "$@" ;;
+    firewall) load_conf; if [ "$ROLE" = hub ]; then hub_firewall; info "Done. Check with: monmine doctor"; else info "Only the hub PC needs firewall changes."; fi ;;
+    setup|dashboard|status|code|wallet|demo|doctor) tui "$cmd" "$@" ;;
     group) tui group "$@" ;;
     install) cmd_install ;;
     build) cmd_build ;;

@@ -9,6 +9,7 @@
   monmine wallet       change the group wallet / pool (hub)
   monmine group start|stop
   monmine demo         preview the dashboard with pretend PCs (no mining)
+  monmine doctor       check everything (network, hub, pool, mining) and explain fixes
 """
 import os
 import re
@@ -415,7 +416,23 @@ def wizard_new(laptop):
     cfg = mm.load()
     section("2. Your Monero wallet")
     wallet = ask_wallet(cfg["WALLET"] if cfg["ROLE"] == "hub" else "")
-    pool = ask_pool()
+    while True:
+        pool = ask_pool()
+        print("    %sChecking that this network can reach the pool…%s" % (DIM, RESET), end="\r", flush=True)
+        ok, msg = mm.pool_check(pool["POOL_URL"], pool["POOL_TLS"], wallet)
+        if not ok and pool.get("BACKUP_POOL_URL"):
+            ok_b, msg_b = mm.pool_check(pool["BACKUP_POOL_URL"], pool["BACKUP_POOL_TLS"], wallet)
+            if ok_b:
+                ok, msg = True, "main pool unreachable, but the backup pool works: %s" % msg_b
+        print(" " * 60, end="\r")
+        if ok:
+            ok_line("Pool %s" % msg)
+            break
+        bad_line("Pool check: %s" % msg)
+        note("Your PCs can't mine from this network with this pool. On a school, office or public")
+        note("network that's normal; at home it's usually fine. You can still continue.")
+        if confirm("Continue with this pool anyway?", default=False):
+            break
     payout_note(pool["POOL_URL"], wallet)
     section("3. Name things")
     name_pat = r"^[A-Za-z0-9 _.'-]{1,30}$"
@@ -939,10 +956,29 @@ def settings_menu(cfg):
 # ═════════════════════════════════════════════════════════════════════════════
 #  MAIN MENU
 # ═════════════════════════════════════════════════════════════════════════════
+def rejoin(cfg):
+    """The hub was set up again (new group key): join once more with the PIN."""
+    clear()
+    header("%sJoin your group again%s" % (BOLD, RESET))
+    note("The hub PC was set up again, so this PC needs the group PIN once more.")
+    if not confirm("Join again now?"):
+        return
+    hubs = [h for h in mm.discover_hubs()]
+    hub = next((h for h in hubs if h["name"] == cfg["GROUP_NAME"]), hubs[0] if hubs else None)
+    if wizard_join(cfg.get("LAPTOP") == "1", hub):
+        ok_line("Done! This PC picks up the new key within 15 seconds.")
+        time.sleep(2)
+
+
 def menu():
+    asked_rejoin = False
     while True:
         cfg = mm.load()
         data, err = fetch(cfg)
+        if err and "doesn't recognise" in err and cfg["ROLE"] == "member" and TTY and not asked_rejoin:
+            asked_rejoin = True
+            rejoin(cfg)
+            continue
         local_id = mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID")
         me = next((n for n in data["nodes"] if n["id"] == local_id), None) if data else local_snapshot(cfg)
         clear()
@@ -955,7 +991,8 @@ def menu():
             if data.get("xmr_day"):
                 line += " · est. %s/day" % mm.fmt_xmr(data["xmr_day"])
         else:
-            line = "%s%s%s · %shub unreachable%s" % (BOLD, cfg["GROUP_NAME"], RESET, RED, RESET)
+            line = "%s%s%s · %shub unreachable%s %s(press C to find out why)%s" % (
+                BOLD, cfg["GROUP_NAME"], RESET, RED, RESET, DIM, RESET)
         print("  " + line)
         if data and pixels_ok() and height >= 40:
             sc = Scene()
@@ -981,6 +1018,7 @@ def menu():
             ("g", "Stop mining on all PCs" if group_on else "Start mining on all PCs", ""),
             ("s", "Stop this PC" if me and me["online"] else "Start this PC", ""),
             ("w", "Wallet & pool", "where your earnings go"),
+            ("c", "Check everything", "finds and explains connection or pool problems"),
             ("l", "Logs", ""),
             ("x", "Settings", "PIN, laptop mode, tune, update, uninstall"),
             ("q", "Quit", "mining continues in the background"),
@@ -1002,6 +1040,10 @@ def menu():
             time.sleep(1.5)
         elif k == "w":
             change_wallet(cfg)
+        elif k == "c":
+            import doctor
+            doctor.run()
+            pause()
         elif k == "l":
             try:
                 run_bin("logs")
@@ -1017,6 +1059,9 @@ def main():
     try:
         if cmd == "demo":
             return dashboard(mm.load(), demo_source=Demo())
+        if cmd == "doctor":
+            import doctor
+            return doctor.run()
         if cmd == "setup" or (not mm.configured() and cmd in ("", "dashboard", "code", "wallet")):
             if not TTY and cmd != "setup":
                 print("MONMINE is not set up yet. Run 'monmine' in a terminal.")

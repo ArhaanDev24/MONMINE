@@ -309,6 +309,7 @@ def local_ipv4s():
         found += re.findall(r"\binet (\d+\.\d+\.\d+\.\d+)", _quiet_output(["ifconfig"]))
     else:
         found += re.findall(r"\binet (\d+\.\d+\.\d+\.\d+)", _quiet_output(["ip", "-4", "-o", "addr"]))
+        found += _quiet_output(["hostname", "-I"]).split()
     out = []
     for ip in found:
         if _usable_ip(ip) and ip not in out:
@@ -466,6 +467,76 @@ def hub_call(cfg, path, payload=None, timeout=5, addrs=None):
     raise ConnectionError("hub unreachable (%s)" % (getattr(err, "reason", None) or err))
 
 
+def pool_check(url, tls=True, wallet=None, timeout=8):
+    """Can this PC mine at this pool? DNS → TCP → TLS → (with a wallet) a stratum
+    login, which proves the pool accepts the address and sends work.
+    Returns (ok, message)."""
+    import ssl
+    import time
+    host, _, port = str(url).rpartition(":")
+    if not host or not port.isdigit():
+        return False, "pool address should look like host:port"
+    try:
+        socket.getaddrinfo(host, int(port), 0, socket.SOCK_STREAM)
+    except OSError:
+        return False, "can't look up %s (no internet, or DNS blocks it)" % host
+    t = time.time()
+    try:
+        raw = socket.create_connection((host, int(port)), timeout=timeout)
+    except OSError as e:
+        return False, "can't connect to %s:%s (%s); this network may block mining" % (
+            host, port, e.strerror or e)
+    try:
+        sock = raw
+        if str(tls).lower() in ("true", "1", "yes") or tls is True:
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE  # XMRig doesn't pin certificates either
+            try:
+                sock = ctx.wrap_socket(raw, server_hostname=host)
+            except ssl.SSLError as e:
+                return False, "TLS handshake with %s failed (%s): is this PC's clock right?" % (host, e.reason or e)
+            except OSError as e:
+                return False, "TLS connection to %s was cut (%s); this network may block mining" % (
+                    host, e.strerror or e)
+        ms = int((time.time() - t) * 1000)
+        if not wallet:
+            return True, "reachable (%d ms)" % ms
+        sock.settimeout(timeout)
+        login = {"id": 1, "jsonrpc": "2.0", "method": "login",
+                 "params": {"login": wallet, "pass": "monmine-check", "agent": "MONMINE/" + VERSION,
+                            "rigid": "monmine-check"}}
+        sock.sendall((json.dumps(login) + "\n").encode())
+        buf = b""
+        while b"\n" not in buf and len(buf) < 65536:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            buf += chunk
+        if buf.startswith(b"HTTP/"):
+            return False, ("something on this network (a proxy or firewall) answered instead of the pool, "
+                           "so mining traffic is blocked here")
+        try:
+            reply = json.loads(buf.split(b"\n")[0].decode())
+        except ValueError:
+            return False, "the pool answered with something unexpected (wrong port, or not a Monero pool?)"
+        if reply.get("error"):
+            err = reply["error"]
+            return False, "the pool refused the login: %s" % (err.get("message") if isinstance(err, dict) else err)
+        if (reply.get("result") or {}).get("job"):
+            return True, "accepts your wallet and sends work (%d ms)" % ms
+        return False, "the pool sent no work"
+    except socket.timeout:
+        return False, "the pool didn't answer in time"
+    except OSError as e:
+        return False, "connection problem: %s" % (e.strerror or e)
+    finally:
+        try:
+            raw.close()
+        except OSError:
+            pass
+
+
 class JoinError(Exception):
     pass
 
@@ -585,10 +656,12 @@ def rx_mode(cfg):
 
 # ── XMRig config ─────────────────────────────────────────────────────────────
 def _pool(url, tls, wallet, worker):
+    user, password = wallet, worker  # most Monero pools read the worker name from the password
+    if "nanopool.org" in url:
+        user, password = "%s.%s" % (wallet, worker), "x"  # Nanopool: WALLET.WORKER as the username
     return {
-        "algo": "rx/0", "coin": "monero", "url": url, "user": wallet,
-        # Most Monero pools read the worker name from the password field.
-        "pass": worker, "rig-id": worker, "keepalive": True, "enabled": True,
+        "algo": "rx/0", "coin": "monero", "url": url, "user": user,
+        "pass": password, "rig-id": worker, "keepalive": True, "enabled": True,
         "tls": str(tls).lower() == "true", "tls-fingerprint": None,
         "daemon": False, "nicehash": False,
     }

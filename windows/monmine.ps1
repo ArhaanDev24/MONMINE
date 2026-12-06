@@ -333,6 +333,7 @@ switch ($Command) {
   "install"   { Cmd-Install }
   "build"     { Install-Xmrig }
   "start"     { Cmd-Start }
+  "firewall"  { Set-Firewall (Read-Conf); Ok "Done. Check with: monmine doctor" }
   "restart"   { Cmd-Start }
   "stop"      { Cmd-Stop }
   "logs"      { Cmd-Logs }

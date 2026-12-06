@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 
@@ -373,6 +374,7 @@ class Agent:
         self.hub_ok_at = time.time()
         self.rediscover_at = 0
         self.battery = False
+        self.key_rejected = False
 
     def node_id(self):
         nid = mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID")
@@ -508,8 +510,13 @@ class Agent:
             state = {"mining": reply["mining"], "group": reply["group"], "at": time.time()}
             mm.write_json(mm.STATE_FILE, state)
             hub_ok = True
+            self.key_rejected = False
             self.hub_ok_at = time.time()
         except PermissionError:
+            if not self.key_rejected:
+                log("the hub rejected this PC's group key (was the hub set up again?). "
+                    "Run 'monmine' on this PC to join again with the PIN; mining continues meanwhile.")
+            self.key_rejected = True
             self.status = "the hub doesn't recognise this PC any more: run 'monmine' → Setup again"
         except Exception as e:
             if not state:
@@ -546,6 +553,10 @@ class Agent:
         if self.running():
             cool = " · cool laptop mode" if mm.laptop_cool(cfg) else ""
             self.status = ("digging" + cool) if hub_ok else "digging (hub offline, using last settings)"
+            if self.key_rejected:
+                self.status = "digging, but the hub doesn't recognise this PC: run 'monmine' to join again"
+            if stats is not None and not stats.get("pool") and time.time() - self.started_at > 90:
+                self.status = "can't reach the mining pool: run 'monmine doctor'"
 
     def run(self):
         self.keep_awake()
@@ -555,6 +566,12 @@ class Agent:
                 self.step()
             except Exception as e:  # never die: log and retry
                 log("agent error: %r" % e)
+            try:  # heartbeat for 'monmine doctor' and the menu
+                mm.write_json(os.path.join(mm.RUN_DIR, "agent.json"),
+                              {"status": self.status, "mining": self.running(), "at": time.time(),
+                               "hub_ok_at": self.hub_ok_at, "pid": os.getpid()}, mode=0o644)
+            except OSError:
+                pass
             for _ in range(CHECKIN_EVERY):
                 if self.stopping:
                     break
@@ -576,6 +593,18 @@ def main():
     if not mm.configured():
         log("not set up yet: run 'monmine' first")
         sys.exit(1)
+    # Only one MONMINE daemon per install, or two miners would fight over the CPU
+    # (e.g. 'monmine run' while the background service is running). A port on
+    # 127.0.0.1 works as a lock on every OS and is freed even if we crash.
+    lock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if not mm.IS_WINDOWS:
+        lock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        lock.bind(("127.0.0.1", 20000 + zlib.crc32(mm.HOME.encode()) % 10000))
+        lock.listen(1)
+    except OSError:
+        log("MONMINE is already running on this PC (only one copy can mine at a time)")
+        sys.exit(0)
     os.makedirs(mm.RUN_DIR, exist_ok=True)
     hub = None
     if cfg["ROLE"] == "hub":
