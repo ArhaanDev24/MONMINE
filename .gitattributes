@@ -1,0 +1,6 @@
+# Windows scripts need CRLF; shell scripts need LF.
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.sh text eol=lf
+monmine text eol=lf
+bin/monmine text eol=lf

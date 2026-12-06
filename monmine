@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# MONMINE launcher: after cloning, just run ./monmine
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do
+  dir="$(cd -P "$(dirname "$src")" && pwd)"; src="$(readlink "$src")"
+  case "$src" in /*) ;; *) src="$dir/$src" ;; esac
+done
+exec "$(cd -P "$(dirname "$src")" && pwd)/bin/monmine" "$@"

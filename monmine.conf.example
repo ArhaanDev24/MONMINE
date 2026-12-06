@@ -1,58 +1,33 @@
 # ─────────────────────────────────────────────────────────────────────────────
-#  MONMINE configuration  (copy to monmine.conf, or run: ./bin/monmine init)
-#  This file is shared by every machine in the cluster: `monmine cluster setup`
-#  copies it to all nodes, so every Mac mines to the SAME wallet.
+#  MONMINE settings. You don't need to edit this: run `monmine` and the setup
+#  wizard fills it in. Machine-specific values (worker name, tuned threads)
+#  live in monmine.local.conf.
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Your Monero wallet address (starts with 4 or 8, 95 characters).
-WALLET=""
+# hub = first PC (owns the wallet, other PCs connect to it); member = joined PC
+ROLE=""
+GROUP_NAME=""
+GROUP_CODE=""
+# member: how to reach the hub (IP and/or name), and its port
+HUB_ADDRS=""
+HUB_PORT="8080"
 
-# Primary pool (host:port). SupportXMR: 0.6% fee, PPLNS, TLS on port 443.
+# ── group settings (only used on the hub; members receive them automatically)
+# Your Monero wallet address. Every PC in the group mines to it.
+WALLET=""
 POOL_URL="pool.supportxmr.com:443"
 POOL_TLS="true"
-# Failover pool used automatically if the primary is unreachable (same wallet).
-# Leave empty to disable.
+# Failover pool used if the primary is unreachable (same wallet).
 BACKUP_POOL_URL="pool.hashvault.pro:443"
 BACKUP_POOL_TLS="true"
-
-# Cluster nodes: every PC that mines for this wallet. Formats:
-#   local            the computer you run the commands from (Mac or Linux)
-#   host / user@host a Mac or Linux PC reachable over SSH
-#   win:host         a Windows PC with OpenSSH server (windows\monmine.ps1 enable-ssh)
-# Hosts can be names (mac-mini-2.local) or IPs. Easiest: monmine cluster add <node>
-# Example:  NODES="local mac-mini-2.local me@192.168.1.40 win:Gamer@192.168.1.55"
-NODES="local"
-# Default SSH user on remote nodes (empty = your current user; user@host overrides).
-SSH_USER=""
-# Where the project is copied on remote nodes (relative to their home dir).
-REMOTE_DIR="MONMINE"
-
-# Mining threads: "auto" lets XMRig decide; `monmine tune` benchmarks and
-# stores the fastest value per machine in monmine.local.conf.
-THREADS="auto"
-# CPU priority for mining threads, 0 (idle) .. 5 (highest). Machines are
-# dedicated miners, so a high priority is fine.
+# Developer donation in % (0 = everything to you). PCs that use the official
+# XMRig build (Windows, or Macs/Linux that can't compile) keep at least 1%.
+DONATE_LEVEL="0"
+# CPU priority of mining threads, 0 (idle) .. 5 (highest).
 CPU_PRIORITY="3"
 
-# RandomX memory mode: "auto" uses fast (2 GB dataset) with >= 3.5 GB RAM and
-# light (256 MB, ~half speed) on old PCs with less RAM. Or force fast / light.
-RX_MODE="auto"
-
-# How XMRig is installed on Mac/Linux: "auto" compiles it (0% fee possible) and
-# falls back to the official checksum-verified release (1% minimum fee) if the
-# PC can't compile; "source" or "prebuilt" force one. Windows always uses the
-# official release.
-BUILD_MODE="auto"
-
-# Developer donation in % (0 = everything goes to you; official binaries
-# used on Windows / prebuilt installs can't go below 1). XMRig is free
-# software; consider setting 1 to support its developers.
-DONATE_LEVEL="0"
-
-# XMRig HTTP API used by `monmine status` and the dashboard (read-only).
-API_PORT="18088"
-API_TOKEN=""            # generated automatically by `monmine init`
-DASHBOARD_PORT="8080"
-
-# XMRig release to build.
+# ── per-machine options (put these in monmine.local.conf to change one PC)
+# THREADS="auto"        number of mining threads; `monmine tune` sets it
+# RX_MODE="auto"        auto | fast (2 GB dataset) | light (256 MB, low-RAM PCs)
+# BUILD_MODE="auto"     auto | source | prebuilt (official XMRig release)
 XMRIG_VERSION="v6.27.0"
