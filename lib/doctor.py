@@ -230,8 +230,46 @@ def check_pool(r, cfg, group):
     return good > 0
 
 
+DEFENDER_FIX = ("Windows Security > Virus & threat protection > Protection history: click the xmrig.exe "
+                "entry > Actions > Allow on device (or Restore), then run: monmine start")
+
+
+def defender_detections():
+    """Windows Security detections that hit MONMINE's folder: [(threat name, file)]."""
+    ps = ("Get-MpThreatDetection -ErrorAction SilentlyContinue | ForEach-Object { $d = $_; "
+          "Get-MpThreat -ThreatID $d.ThreatID -ErrorAction SilentlyContinue | ForEach-Object { "
+          "foreach ($r in $d.Resources) { $_.ThreatName + '|' + $r } } }")
+    out = mm._quiet_output(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps]) or ""
+    home = mm.HOME.lower()
+    hits = []
+    for line in out.splitlines():
+        name, _, res = line.strip().partition("|")
+        if res and home in res.lower() and (name, res) not in hits:
+            hits.append((name, res.split("->")[-1].replace("file:_", "")))
+    return hits
+
+
+def check_defender(r):
+    if not mm.IS_WINDOWS:
+        return
+    hits = defender_detections()
+    gone = not os.path.exists(mm.XMRIG_BIN)
+    if gone:
+        r.bad("the miner (xmrig.exe) is missing: Windows Security probably removed it", DEFENDER_FIX)
+    for name, res in hits[:3]:
+        if "winring0" in name.lower() or "winring0" in res.lower():
+            r.info("Windows Security flagged the old WinRing0 driver (%s). MONMINE no longer uses it "
+                   "and removes it by itself; that entry can be ignored." % name)
+        elif not gone:
+            r.warn("Windows Security reported the miner as %s" % name,
+                   "every Monero miner is reported like this. If mining stops: " + DEFENDER_FIX)
+    if not gone and not hits:
+        r.ok("Windows Security isn't blocking the miner")
+
+
 def check_mining(r, cfg):
     r.section("Mining on this PC")
+    check_defender(r)
     agent = mm.read_json(os.path.join(mm.RUN_DIR, "agent.json"), {}) or {}
     if not agent or time.time() - agent.get("at", 0) > 90:
         r.bad("MONMINE's background service isn't running",

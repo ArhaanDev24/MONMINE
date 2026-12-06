@@ -777,7 +777,9 @@ def xmrig_config(cfg, group):
         "randomx": {
             "init": -1, "init-avx2": -1,
             "mode": rx_mode(cfg),  # fast = 2 GB dataset (~2x faster), light = 256 MB for low-RAM PCs
-            "1gb-pages": True, "rdmsr": True, "wrmsr": True,  # MSR boost when root on Linux
+            # MSR boost only on Linux (root): on Windows it needs the WinRing0 driver,
+            # which Windows Security blocks, so MONMINE doesn't install it there
+            "1gb-pages": True, "rdmsr": not IS_WINDOWS, "wrmsr": not IS_WINDOWS,
             "cache_qos": False, "numa": True, "scratchpad_prefetch_mode": 1,
         },
         "cpu": cpu,

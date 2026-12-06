@@ -1,9 +1,10 @@
 {
-  "version": "3.2.1",
+  "version": "3.2.2",
   "date": "2026-12-06",
   "xmrig": "v6.27.0",
   "notes": [
-    "Fixes MONMINE not starting on Windows (\"Unexpected token '}'\")",
-    "Running the install command again now updates MONMINE and keeps your settings"
+    "Windows: no longer installs the WinRing0 driver that Windows Security flags",
+    "Windows: asks before allowing the miner in Windows Security, and brings the miner back if Windows removed it",
+    "monmine doctor shows what Windows Security flagged and how to allow the miner"
   ]
 }
