@@ -149,6 +149,16 @@ h2 { font: 700 clamp(40px, 6vw, 68px)/.98 var(--cond); text-transform: uppercase
 .faq .a { padding: 0 0 24px; color: var(--ink2); font-size: 18px; max-width: 42em; }
 .faq .a p { margin: 0 0 .7em; }
 
+.cmds summary { font-family: var(--cond); font-weight: 700; font-size: 24px; letter-spacing: .06em; text-transform: uppercase; }
+.cmds summary small { font: italic 16px/1 var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink2); margin-left: 10px; }
+.cmds ul { list-style: none; margin: 0 0 26px; padding: 0; border: 2px solid var(--ink); background: var(--card); }
+.cmds li { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.cmds li:last-child { border-bottom: none; }
+.cmds li code { background: none; padding: 0; font-weight: 600; font-size: 15.5px; }
+.cmds li span { color: var(--ink2); font-size: 16.5px; }
+.mini { font: 700 13px/1 var(--cond); letter-spacing: .14em; text-transform: uppercase; background: var(--ink); color: var(--paper); border: none; padding: 8px 12px; cursor: pointer; min-width: 74px; }
+.mini.done { background: #2f8a3c; }
+
 /* ── final CTA + footer ── */
 .cta { text-align: center; }
 .cta .install { max-width: 680px; margin: 0 auto; text-align: left; }
@@ -172,6 +182,10 @@ footer p { margin: 0; max-width: 46em; }
   .shots figure + figure { max-width: 320px; }
   .awake { grid-template-columns: minmax(0, 1fr); padding: 26px 24px; gap: 16px; }
   .bar { display: none; }
+  .cmds li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .cmds li span { grid-column: 1; grid-row: 2; font-size: 15px; }
+  .cmds li .mini { grid-column: 2; grid-row: 1 / 3; }
+  .cmds summary small { display: block; margin: 6px 0 0; }
 }
 @media (max-width: 520px) {
   .hero { padding-top: 16px; }
@@ -191,7 +205,7 @@ footer p { margin: 0; max-width: 46em; }
 
 <div class="wrap bar">
   <a class="mark" href="#">MON<span>MINE</span></a>
-  <nav><a href="#how">How it works</a><a href="#modes">Modes</a><a href="#cost">Cost</a><a href="#help">Help</a></nav>
+  <nav><a href="#how">How it works</a><a href="#modes">Modes</a><a href="#cost">Cost</a><a href="#commands">Commands</a><a href="#help">Help</a></nav>
 </div>
 
 <!-- ═══ HERO: the command, right away ═════════════════════════════════ -->
@@ -326,6 +340,24 @@ footer p { margin: 0; max-width: 46em; }
       <details><summary>A PC can't find the group</summary><div class="a"><p>It must be on the same Wi-Fi as the hub. On a Mac, allow <b>Terminal</b> under <b>System Settings → Privacy &amp; Security → Local Network</b>.</p></div></details>
       <details><summary>When do I get paid?</summary><div class="a"><p>Automatically: the pool sends Monero to your wallet once you reach 0.3 XMR (you can lower it to 0.1 XMR on supportxmr.com). With home PCs that takes a while — see the calculator.</p></div></details>
       <details><summary>How do I update or remove it?</summary><div class="a"><p>It updates itself. To remove everything: <code>monmine remove</code></p></div></details>
+      <details class="cmds" id="commands"><summary>All commands <small>type them in Terminal after installing</small></summary>
+        <ul>
+          <li><code id="cmd0">monmine</code><span>Open the menu (checks for updates first)</span><button class="mini" data-copy="cmd0" type="button" aria-label="Copy monmine">Copy</button></li>
+          <li><code id="cmd1">monmine dashboard</code><span>Watch every PC mine, live</span><button class="mini" data-copy="cmd1" type="button" aria-label="Copy monmine dashboard">Copy</button></li>
+          <li><code id="cmd2">monmine status</code><span>Quick look at the group</span><button class="mini" data-copy="cmd2" type="button" aria-label="Copy monmine status">Copy</button></li>
+          <li><code id="cmd3">monmine doctor</code><span>Find problems and how to fix them</span><button class="mini" data-copy="cmd3" type="button" aria-label="Copy monmine doctor">Copy</button></li>
+          <li><code id="cmd4">monmine code</code><span>Show the PIN to add another PC</span><button class="mini" data-copy="cmd4" type="button" aria-label="Copy monmine code">Copy</button></li>
+          <li><code id="cmd5">monmine mode eco</code><span>Mining mode: full, balanced, eco or night</span><button class="mini" data-copy="cmd5" type="button" aria-label="Copy monmine mode eco">Copy</button></li>
+          <li><code id="cmd6">monmine awake always</code><span>Mine until the PC is switched off (plugged / off to allow sleep)</span><button class="mini" data-copy="cmd6" type="button" aria-label="Copy monmine awake always">Copy</button></li>
+          <li><code id="cmd7">monmine power</code><span>Electricity use and cost; set your price</span><button class="mini" data-copy="cmd7" type="button" aria-label="Copy monmine power">Copy</button></li>
+          <li><code id="cmd8">monmine group stop</code><span>Stop all PCs (group start to start again)</span><button class="mini" data-copy="cmd8" type="button" aria-label="Copy monmine group stop">Copy</button></li>
+          <li><code id="cmd9">monmine stop</code><span>Stop this PC only (monmine start to resume)</span><button class="mini" data-copy="cmd9" type="button" aria-label="Copy monmine stop">Copy</button></li>
+          <li><code id="cmd10">monmine wallet</code><span>Change the wallet or pool (on the hub)</span><button class="mini" data-copy="cmd10" type="button" aria-label="Copy monmine wallet">Copy</button></li>
+          <li><code id="cmd11">monmine update</code><span>Update now (it also updates itself)</span><button class="mini" data-copy="cmd11" type="button" aria-label="Copy monmine update">Copy</button></li>
+          <li><code id="cmd12">monmine demo</code><span>Try the dashboard with pretend PCs</span><button class="mini" data-copy="cmd12" type="button" aria-label="Copy monmine demo">Copy</button></li>
+          <li><code id="cmd13">monmine remove</code><span>Delete MONMINE completely from this PC</span><button class="mini" data-copy="cmd13" type="button" aria-label="Copy monmine remove">Copy</button></li>
+        </ul>
+      </details>
     </div>
   </div>
 </section>
@@ -373,9 +405,13 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   try { await navigator.clipboard.writeText(text); } catch (e) {
     const r = document.createRange(); r.selectNodeContents(el); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand("copy");
   }
-  b.textContent = "Copied — now paste it"; b.classList.add("done"); beep(880, .06); beep(1320, .08, "square", .07);
-  setTimeout(() => { b.textContent = "Copy command"; b.classList.remove("done"); }, 1600);
+  const label = (b.dataset.label ||= b.textContent); b.textContent = b.classList.contains("mini") ? "Copied" : "Copied — now paste it"; b.classList.add("done"); beep(880, .06); beep(1320, .08, "square", .07);
+  setTimeout(() => { b.textContent = label; b.classList.remove("done"); }, 1600);
 }));
+
+// the "Commands" link opens the dropdown
+document.querySelectorAll('a[href="#commands"]').forEach(a => a.addEventListener("click", () => { $("commands").open = true; }));
+if (location.hash === "#commands") $("commands").open = true;
 
 // ── 8-bit sound (off until you turn it on) ────────────────────────────────────
 let audio = null, soundOn = false;
