@@ -10,6 +10,7 @@
   monmine group start|stop
   monmine demo         preview the dashboard with pretend PCs (no mining)
   monmine doctor       check everything (network, hub, pool, mining) and explain fixes
+  monmine update       update MONMINE on this PC (the menu can update every PC)
 """
 import os
 import re
@@ -982,7 +983,7 @@ def settings_menu(cfg):
         run_bin("tune")
         pause()
     elif k == "u":
-        run_bin("update")
+        update_screen(cfg)
         pause()
     elif k == "s":
         wizard()
@@ -1009,6 +1010,98 @@ def rejoin(cfg):
         time.sleep(2)
 
 
+_UPDATE_INFO = {}
+
+
+def latest_release(data=None):
+    """Newest version we know of: GitHub (cached, quick) or what the group heard."""
+    if "info" not in _UPDATE_INFO:
+        _UPDATE_INFO["info"] = mm.check_update(max_age=6 * 3600, timeout=2) or {}
+    info = dict(_UPDATE_INFO["info"])
+    group_latest = (data or {}).get("latest")
+    if group_latest and mm.newer(group_latest, info.get("version") or "0"):
+        info = {"version": group_latest, "notes": []}
+    info["newer"] = bool(info.get("version")) and mm.newer(info["version"], mm.VERSION)
+    return info
+
+
+def restart_ui():
+    """Reload the menu with the new code after an update."""
+    cursor(True)
+    os.execv(sys.executable, [sys.executable] + sys.argv)
+
+
+def update_screen(cfg):
+    clear()
+    header("%sUpdate MONMINE%s" % (BOLD, RESET))
+    _UPDATE_INFO.pop("info", None)
+    print("  %sChecking for updates…%s" % (DIM, RESET), end="\r", flush=True)
+    data, _ = fetch(cfg, timeout=3)
+    info = latest_release(data)
+    print(" " * 40, end="\r")
+    nodes = [n for n in (data or {}).get("nodes", []) if n.get("online")]
+    behind = [n for n in nodes if info.get("version") and mm.newer(info["version"], n.get("version") or "0")]
+    if not info.get("version"):
+        bad_line("Couldn't reach GitHub to check for updates (no internet?).")
+        pause()
+        return
+    if not info["newer"] and not behind:
+        ok_line("You have the latest version: MONMINE %s" % mm.VERSION)
+        pause()
+        return
+    print("  %s✨ MONMINE %s is available%s (this PC has %s)\n" % (GREEN + BOLD, info["version"], RESET, mm.VERSION))
+    for line in info.get("notes", []):
+        print("    • %s" % line)
+    if nodes:
+        print()
+        for n in nodes:
+            old = mm.newer(info["version"], n.get("version") or "0")
+            print("    %s%-16s%s v%s %s" % (BOLD, n["name"], RESET, n.get("version") or "?",
+                                         (GOLD + "→ needs the update" if old else GREEN + "✓ up to date") + RESET))
+    print()
+    opts = []
+    if data:
+        opts.append(("a", "Update all PCs", "recommended: every PC updates itself and keeps mining"))
+    if info["newer"]:
+        opts.append(("t", "Update only this PC", ""))
+    opts.append(("b", "Not now", ""))
+    k = choose(opts)
+    if k == "a":
+        try:
+            r = mm.hub_call(cfg, "/api/control", {"update": True}, timeout=15)
+        except Exception as e:
+            bad_line("The hub didn't answer: %s" % e)
+            pause()
+            return
+        ok_line(r.get("message", "Updating…"))
+        target = r.get("version") or info["version"]
+        print("  %sWaiting for the PCs (usually under 2 minutes; mining pauses briefly)…%s" % (DIM, RESET))
+        end = time.time() + 300
+        while time.time() < end:
+            time.sleep(5)
+            d, _ = fetch(cfg, timeout=3)
+            if not d:
+                continue  # the hub itself is restarting
+            pending = [n["name"] for n in d["nodes"] if n.get("online") and mm.newer(target, n.get("version") or "0")]
+            print("\r    %s%s%s" % (DIM, ("still updating: " + ", ".join(pending)) if pending else "", RESET) + " " * 20,
+                  end="", flush=True)
+            if not pending and not mm.newer(target, d.get("version") or "0"):
+                print()
+                ok_line("Every PC runs MONMINE %s now. Happy digging!" % target)
+                break
+        else:
+            print()
+            note("Some PCs are still updating (or are switched off); they finish by themselves.")
+        pause()
+        restart_ui()
+    elif k == "t":
+        if run_bin("update") == 0:
+            ok_line("This PC runs the new version.")
+            pause()
+            restart_ui()
+        pause()
+
+
 def menu():
     asked_rejoin = False
     while True:
@@ -1033,6 +1126,10 @@ def menu():
             line = "%s%s%s · %shub unreachable%s %s(press C to find out why)%s" % (
                 BOLD, cfg["GROUP_NAME"], RESET, RED, RESET, DIM, RESET)
         print("  " + line)
+        upd = latest_release(data)
+        if upd.get("newer"):
+            print("  %s✨ MONMINE %s is available%s (you have %s) %s— press U to update%s" % (
+                GREEN + BOLD, upd["version"], RESET, mm.VERSION, DIM, RESET))
         if data and pixels_ok() and height >= 40:
             sc = Scene()
             for l in pixel.scene(sc.miners(data), 0, width - 2, mining=data["mining"]):
@@ -1061,6 +1158,7 @@ def menu():
             ("c", "Check everything", "finds and explains connection or pool problems"),
             ("l", "Logs", ""),
             ("x", "Settings", "PIN, laptop mode, tune, update, uninstall"),
+        ] + ([("u", "Update MONMINE", "version %s is ready" % upd["version"])] if upd.get("newer") else []) + [
             ("q", "Quit", "mining continues in the background"),
         ]
         k = choose(opts)
@@ -1080,6 +1178,8 @@ def menu():
             time.sleep(1.5)
         elif k == "w":
             change_wallet(cfg)
+        elif k == "u":
+            update_screen(cfg)
         elif k == "c":
             import doctor
             doctor.run()

@@ -23,7 +23,20 @@ IS_WINDOWS = os.name == "nt"
 XMRIG_BIN = os.path.join(HOME, "build", "bin", "xmrig.exe" if IS_WINDOWS else "xmrig")
 XMRIG_CONFIG = os.path.join(RUN_DIR, "config.json")
 LOG_FILE = os.path.join(LOG_DIR, "xmrig.log")
-VERSION = "3.1"
+def _read_release(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+RELEASE = _read_release(os.path.join(HOME, "version.json"))
+VERSION = str(RELEASE.get("version") or "3.1")
+# Updates come from the public GitHub repo; HEAD = its default branch, whatever it's called
+REPO = os.environ.get("MONMINE_REPO", "ArhaanDev24/MONMINE")
+RELEASE_URL = os.environ.get("MONMINE_RELEASE_URL", "https://raw.githubusercontent.com/%s/HEAD/version.json" % REPO)
+ARCHIVE_URL = os.environ.get("MONMINE_ARCHIVE_URL", "https://github.com/%s/archive/HEAD.tar.gz" % REPO)
 DISCOVERY_PORT = 18089
 ATOMIC = 1e12  # piconero per XMR
 
@@ -50,6 +63,8 @@ DEFAULTS = {
     "LAPTOP": "",               # 1 = laptop detected
     "LAPTOP_MODE": "cool",      # cool (~half CPU) | full; laptops never mine on battery
     "XMRIG_VERSION": "v6.27.0",
+    # set on the hub by "Update all PCs": every PC updates itself to this version
+    "UPDATE_TO": "",
 }
 
 POOLS = [
@@ -492,6 +507,47 @@ def mac_local_network_blocked():
 
 MAC_LOCAL_NETWORK_FIX = ("macOS is blocking Terminal from your local network. Open System Settings > "
                          "Privacy & Security > Local Network, turn on Terminal, then run monmine again.")
+
+
+def vtuple(v):
+    """'3.10' -> (3, 10) so versions compare correctly ('3.10' > '3.9')."""
+    out = []
+    for part in str(v or "0").lstrip("vV").split("."):
+        digits = "".join(ch for ch in part if ch.isdigit())
+        out.append(int(digits) if digits else 0)
+    return tuple(out)
+
+
+def newer(a, b):
+    return vtuple(a) > vtuple(b)
+
+
+UPDATE_CACHE = os.path.join(RUN_DIR, "update.json")
+
+
+def check_update(max_age=6 * 3600, timeout=4):
+    """The latest release on GitHub: {"version", "notes", "date", "newer"}, or None
+    if it can't be checked (offline). Cached so PCs don't ask GitHub too often."""
+    import time
+    cached = read_json(UPDATE_CACHE, None)
+    if not (cached and time.time() - cached.get("checked_at", 0) < max_age):
+        try:
+            req = urllib.request.Request(RELEASE_URL, headers={"User-Agent": "MONMINE/" + VERSION,
+                                                               "Cache-Control": "no-cache"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                rel = json.loads(r.read().decode())
+            cached = {"version": str(rel.get("version", "")), "notes": rel.get("notes") or [],
+                      "date": rel.get("date", ""), "checked_at": time.time()}
+            try:
+                write_json(UPDATE_CACHE, cached, mode=0o644)
+            except OSError:
+                pass  # e.g. the menu runs as a normal user and run/ belongs to the service
+        except Exception:
+            if not cached:
+                return None
+    out = dict(cached)
+    out["newer"] = newer(out.get("version"), VERSION)
+    return out
 
 
 def pool_check(url, tls=True, wallet=None, timeout=8):

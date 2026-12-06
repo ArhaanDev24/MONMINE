@@ -299,14 +299,15 @@ function Cmd-Tune($secs) {
 }
 
 function Cmd-Update {
-  if ((Test-Path (Join-Path $Root ".git")) -and (Get-Command git -ErrorAction SilentlyContinue)) {
-    git -C $Root pull --ff-only
-    Install-Xmrig
-    if ((Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue).State -ne "Disabled") { Cmd-Start }
-    Ok "Up to date"
-  } else {
-    Warn "This copy wasn't installed with git. Download the new ZIP, unzip it over this folder, and run monmine."
-  }
+  Step "Updating MONMINE"
+  $py = Ensure-Python
+  & $py (Join-Path $Root "lib\update.py")
+  if ($LASTEXITCODE -ne 0) { Die "Update failed (see above). Check the internet connection and try again." }
+  Install-Xmrig
+  $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+  if ($task -and $task.State -ne "Disabled") { Cmd-Start }
+  Ok "Up to date"
+}
 }
 
 function Cmd-Uninstall {
@@ -333,6 +334,7 @@ switch ($Command) {
   "install"   { Cmd-Install }
   "build"     { Install-Xmrig }
   "start"     { Cmd-Start }
+  "xmrig"     { Install-Xmrig }   # used by the background service after an update
   "firewall"  { Set-Firewall (Read-Conf); Ok "Done. Check with: monmine doctor" }
   "restart"   { Cmd-Start }
   "stop"      { Cmd-Stop }

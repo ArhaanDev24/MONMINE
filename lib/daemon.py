@@ -32,7 +32,9 @@ CHECKIN_EVERY = 15
 NODE_TIMEOUT = 60        # a node is "offline" after this many seconds without a check-in
 REDISCOVER_AFTER = 120   # members look for a moved hub after this long without contact
 GROUP_KEYS = ("WALLET", "POOL_URL", "POOL_TLS", "BACKUP_POOL_URL", "BACKUP_POOL_TLS",
-              "DONATE_LEVEL", "CPU_PRIORITY")
+              "DONATE_LEVEL", "CPU_PRIORITY", "UPDATE_TO")
+UPDATE_CHECK_EVERY = 6 * 3600   # ask GitHub for a new MONMINE version this often
+UPDATE_RETRY = 1800             # a failed self-update is retried after 30 min
 # PIN guessing limits
 IP_FAILS, IP_WINDOW = 5, 600          # 5 wrong PINs from one address → blocked 10 min
 ALL_FAILS, ALL_WINDOW = 20, 3600      # 20 wrong PINs in total → joining paused 1 hour
@@ -134,6 +136,7 @@ class Hub:
                 "mining": bool(body.get("mining")), "status": str(body.get("status", ""))[:120],
                 "laptop": bool(body.get("laptop")), "battery": bool(body.get("battery")),
                 "stats": stats, "last_seen": time.time(), "version": str(body.get("version", ""))[:20],
+                "latest": str(body.get("latest", "") or "")[:20],
             })
         if new:
             self.event("join", "%s joined the dig!" % n["name"])
@@ -197,7 +200,7 @@ class Hub:
                 status = n.get("status") or ""
             nodes.append({
                 "id": nid, "name": n.get("name"), "ip": n.get("ip"), "os": n.get("os"),
-                "cpu": n.get("cpu"), "online": online,
+                "cpu": n.get("cpu"), "online": online, "version": n.get("version", ""),
                 "mining": bool(online and self.mining and n.get("mining")),
                 "laptop": n.get("laptop", False), "battery": bool(online and n.get("battery")),
                 "status": status, "hashrate": hr,
@@ -215,6 +218,7 @@ class Hub:
             "group": self.cfg["GROUP_NAME"], "mining": self.mining, "nodes": nodes, "total": total,
             "online": sum(1 for n in nodes if n["online"]),
             "wallet": self.masked_wallet(), "pool": self.cfg["POOL_URL"], "wallet_set": bool(self.cfg["WALLET"]),
+            "version": mm.VERSION, "latest": self.latest_version(), "update_to": self.cfg.get("UPDATE_TO", ""),
             "balance": self.balance, "hub_uptime": int(now - self.started),
             "xmr_day": mm.xmr_per_day(total[2] or total[1] or total[0], self.network),
             "events": list(self.events)[-10:], "join_locked": self.join_locked(), "now": now,
@@ -232,7 +236,30 @@ class Hub:
                 self.save()
             self.balance = b
 
+    def latest_version(self):
+        """Newest MONMINE version any PC in the group has heard of."""
+        best = mm.VERSION
+        with self.lock:
+            for n in self.nodes.values():
+                for v in (n.get("latest"), n.get("version")):
+                    if v and mm.newer(v, best):
+                        best = v
+        return best
+
     def control(self, body):
+        if body.get("update"):
+            # "Update all PCs": every PC (this hub included) updates itself to the
+            # newest version and restarts. Only ever installs the official release.
+            info = mm.check_update(max_age=0, timeout=8)
+            target = info["version"] if info and info.get("version") else self.latest_version()
+            if not mm.newer(target, mm.VERSION) and not any(
+                    mm.newer(target, n.get("version") or "0") for n in self.nodes.values()):
+                return {"ok": True, "message": "Every PC already runs MONMINE %s, the latest version." % mm.VERSION}
+            mm.save_values(mm.CONF, {"UPDATE_TO": target})
+            self.reload()
+            self.event("update", "Updating every PC to MONMINE %s…" % target)
+            return {"ok": True, "message": "Every PC updates to MONMINE %s within a minute or two." % target,
+                    "version": target}
         if "wallet" in body:
             cfg = self.reload()
             if cfg["WALLET"]:
@@ -405,6 +432,9 @@ class Agent:
         self.rediscover_at = 0
         self.battery = False
         self.key_rejected = False
+        self.latest = ""          # newest MONMINE version on GitHub (as far as we know)
+        self.update_checked = 0
+        self.update_tried = 0
 
     def node_id(self):
         nid = mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID")
@@ -495,6 +525,74 @@ class Agent:
         except OSError:
             pass
 
+    # ── updates ─────────────────────────────────────────────────────────────
+    def check_for_update(self):
+        """Every few hours, ask GitHub (in the background) whether there's a new MONMINE."""
+        if time.time() - self.update_checked < UPDATE_CHECK_EVERY and self.update_checked:
+            return
+        self.update_checked = time.time()
+
+        def work():
+            info = mm.check_update(max_age=UPDATE_CHECK_EVERY - 60)
+            if info and info.get("version"):
+                if info["newer"] and info["version"] != self.latest:
+                    log("MONMINE %s is available (this PC has %s)" % (info["version"], mm.VERSION))
+                self.latest = info["version"]
+        threading.Thread(target=work, daemon=True).start()
+
+    def maybe_update(self, target):
+        """The hub asked every PC to update ("Update all PCs"). Returns True if this
+        PC is busy updating (the daemon restarts itself when done)."""
+        if not target or not mm.newer(target, mm.VERSION):
+            return False
+        if time.time() - self.update_tried < UPDATE_RETRY:
+            return False
+        self.update_tried = time.time()
+        self.status = "updating MONMINE to %s…" % target
+        log("updating MONMINE %s → %s (asked by the group)" % (mm.VERSION, target))
+        self.stop_xmrig()
+        import update
+        ok, msg, xmrig_changed = update.run(log)
+        log(msg)
+        if not ok:
+            self.status = "update to %s failed, retrying in 30 min: %s" % (target, msg)
+            return False
+        if xmrig_changed:
+            log("installing the new XMRig")
+            if mm.IS_WINDOWS:
+                cmd = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+                       os.path.join(mm.HOME, "windows", "monmine.ps1"), "xmrig"]
+            else:
+                cmd = [os.path.join(mm.HOME, "bin", "monmine"), "build"]
+            try:
+                subprocess.call(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3600)
+            except Exception as e:
+                log("XMRig update failed (%s); the old one keeps working" % e)
+        self.restart_self()
+        return True
+
+    def restart_self(self):
+        """Load the new code: replace this process with a fresh copy of the daemon."""
+        log("restarting MONMINE with the new version")
+        self.stop_xmrig()
+        if self.caffeinate:
+            try:
+                self.caffeinate.terminate()
+            except OSError:
+                pass
+        sys.stdout.flush()
+        if mm.IS_WINDOWS:
+            # Ask Task Scheduler to start us again once this process has ended.
+            flags = 0x00000008 | 0x00000200 | 0x08000000  # detached, new group, no window
+            cmd = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                   "Start-Sleep 5; Start-ScheduledTask -TaskName MONMINE"]
+            try:
+                subprocess.Popen(cmd, creationflags=flags | 0x01000000)  # + break away from the task's job
+            except OSError:
+                subprocess.Popen(cmd, creationflags=flags)
+            os._exit(0)
+        os.execv(sys.executable, [sys.executable] + sys.argv)
+
     def rediscover(self, cfg):
         """The hub's address changed (new IP from the router)? Find it again."""
         if self.hub or time.time() - self.rediscover_at < REDISCOVER_AFTER:
@@ -523,8 +621,9 @@ class Agent:
             "id": self.node_id(), "name": cfg["WORKER_NAME"], "os": mm.os_label(),
             "cpu": mm.cpu_name(), "ram_mb": mm.ram_mb(), "mining": self.running(),
             "status": self.status, "stats": stats, "version": mm.VERSION,
-            "laptop": laptop, "battery": self.battery,
+            "laptop": laptop, "battery": self.battery, "latest": self.latest,
         }
+        self.check_for_update()
         state = mm.read_json(mm.STATE_FILE, {}) or {}
         hub_ok = False
         try:
@@ -554,6 +653,8 @@ class Agent:
             if time.time() - self.hub_ok_at > REDISCOVER_AFTER:
                 self.rediscover(cfg)
         group = state.get("group")
+        if group and self.maybe_update(group.get("UPDATE_TO", "")):
+            return
         if not group or not group.get("WALLET"):
             self.stop_xmrig()
             if group is not None or self.hub:
@@ -682,6 +783,8 @@ PAGE = r"""<!DOCTYPE html>
  #wcard{background:var(--card);border:1px solid var(--acc);border-radius:12px;padding:16px 18px;margin:16px 0} #wcard h2{margin:0 0 6px;font-size:18px}
  #wcard textarea{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:#0e1014;color:var(--fg);font:14px monospace;word-break:break-all;margin:6px 0 10px}
  #wcard details{margin-top:12px;color:var(--mut)} #wcard summary{cursor:pointer;color:var(--fg)} #wcard li{margin:4px 0}
+ #ubanner{background:#1d2a1f;border:1px solid var(--ok);border-radius:12px;padding:12px 16px;margin:16px 0;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+ #ubanner[hidden]{display:none} #ubanner span{flex:1;min-width:200px}
  #toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--acc);color:#fff;padding:10px 18px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .4s}
 </style></head><body>
 <div id="toast"></div>
@@ -691,6 +794,7 @@ PAGE = r"""<!DOCTYPE html>
 <header><div><h1><span>MONMINE</span> <span id="gname" style="color:var(--fg)"></span></h1>
 <div class="mut" id="sub">loading…</div></div>
 <div style="margin-left:auto"><button id="toggle" onclick="toggle()">…</button></div></header>
+<div id="ubanner" hidden><span id="utext"></span> <button id="ubtn" onclick="updateAll()">Update all PCs</button></div>
 <div id="wcard" hidden>
  <h2>Connect your Monero wallet</h2>
  <p>Your PCs are ready to dig. Paste your wallet's <b>main address</b> (it starts with <b>4</b>) and every PC starts mining for it within 15 seconds.</p>
@@ -728,6 +832,10 @@ async function setWallet(){$('wmsg').textContent='checking…';$('wmsg').style.c
  const j=await api('api/control',{wallet:$('waddr').value.trim()});
  if(j.error){$('wmsg').textContent='✗ '+j.error;$('wmsg').style.color='var(--bad)'}
  else{$('wmsg').textContent='';toast('✓ Wallet connected! Your PCs start digging for it.');tick()}}
+const vt=v=>String(v||'0').split('.').map(x=>parseInt(x)||0);
+const newer=(a,b)=>{const x=vt(a),y=vt(b);for(let i=0;i<Math.max(x.length,y.length);i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0)}return false};
+async function updateAll(){if(!confirm('Update MONMINE on every PC in the group? Mining pauses for about a minute.'))return;
+ $('ubtn').disabled=true;const j=await api('api/control',{update:true});toast(j.message||j.error||'Updating…');tick()}
 async function toggle(){if(data.mining&&!confirm('Stop mining on ALL PCs in the group?'))return;await api('api/control',{mining:!data.mining});tick()}
 function toast(t){$('toast').textContent=t;$('toast').style.opacity=1;clearTimeout(window.tt);window.tt=setTimeout(()=>$('toast').style.opacity=0,4500)}
 // ── pixel scene (same sprites as the terminal) ──
@@ -758,12 +866,17 @@ async function tick(){
   d.nodes.forEach(n=>{if(!seen.has(n.id)){seen.add(n.id);walk[n.id]=0;toast('⛏ '+n.name+' joined the dig!')}});
   (d.events||[]).forEach(e=>{if(e.t>lastEvent){lastEvent=e.t;if(e.kind!=='join')toast(e.text)}});
   $('wcard').hidden=d.wallet_set!==false;
+  const behind=d.nodes.filter(n=>n.online&&newer(d.latest,n.version)).length;
+  const updating=d.update_to&&d.nodes.some(n=>n.online&&newer(d.update_to,n.version));
+  $('ubanner').hidden=!(behind||updating);
+  if(updating){$('utext').innerHTML='⟳ Updating your PCs to MONMINE <b>'+esc(d.update_to)+'</b>… (mining resumes by itself)';$('ubtn').hidden=true}
+  else if(behind){$('utext').innerHTML='✨ <b>MONMINE '+esc(d.latest)+'</b> is available ('+behind+' PC'+(behind>1?'s':'')+' on an older version).';$('ubtn').hidden=false;$('ubtn').disabled=false}
   $('gname').textContent=d.group;$('sub').textContent=(d.wallet_set===false?'No wallet connected yet':'Wallet '+d.wallet)+' · '+d.pool+' · updated '+new Date().toLocaleTimeString();
   $('toggle').textContent=d.mining?'■ Stop all mining':'▶ Start all mining';$('toggle').className=d.mining?'sec':'';
   $('hr').textContent=hr(d.total[1]||d.total[0]);$('up').textContent=d.nodes.filter(n=>n.mining).length+' / '+d.nodes.length;
   $('est').textContent=xmr(d.xmr_day);$('bal').textContent=d.balance?xmr(d.balance.pending_xmr):'n/a';
   $('rows').innerHTML=d.nodes.map(n=>{const cls=!n.online?'off':n.mining?'on':'pause';
-   return `<tr><td><span class="dot ${cls}"></span>${esc(n.name)} <small>${esc(n.os)}${n.laptop?' · laptop':''}</small><br><small>${n.battery?'🔋 ':''}${esc(n.status)}</small></td>
+   return `<tr><td><span class="dot ${cls}"></span>${esc(n.name)} <small>${esc(n.os)}${n.laptop?' · laptop':''} · v${esc(n.version||'?')}</small><br><small>${n.battery?'🔋 ':''}${esc(n.status)}</small></td>
    <td class="r">${hr(n.hashrate[0])}</td><td class="r">${hr(n.hashrate[2])}</td>
    <td class="r">${n.shares_good} / ${n.shares_total}</td><td class="r">${n.online?up(n.uptime):'–'}</td>
    <td><small>${esc(n.cpu)}${n.threads?' · '+n.threads+' thr':''}</small></td></tr>`}).join('');

@@ -404,7 +404,8 @@ cmd_run() { # foreground, for Linux without systemd
 
 cmd_update() {
   step "Updating MONMINE"
-  git -C "$MONMINE_HOME" pull --ff-only || die "git pull failed"
+  ensure_python
+  python3 "$MONMINE_HOME/lib/update.py" || die "Update failed (see above). Check the internet connection and try again."
   load_conf
   xmrig_current || cmd_build
   if service_running; then cmd_start; fi

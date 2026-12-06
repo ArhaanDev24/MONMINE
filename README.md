@@ -19,21 +19,31 @@ MONMINE turns every computer you own (Mac, Windows or Linux, old ones too) into 
 
 ![Every PC that joins becomes another miner hitting the potato](docs/img/potato.gif)
 
+## Install
+
+One command, on every PC. No git, nothing else to install first.
+
+**Mac / Linux** (Terminal):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/install.sh | bash
+```
+
+**Windows** (PowerShell; right-click Start → *Terminal* or *Windows PowerShell*):
+
+```powershell
+irm https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/install.ps1 | iex
+```
+
+This downloads MONMINE into your home folder (`~/MONMINE` or `%USERPROFILE%\MONMINE`) and opens the setup. Running the command again just opens MONMINE.
+
+<details><summary>Other ways: git clone or ZIP</summary>
+
+- **git:** `git clone https://github.com/ArhaanDev24/MONMINE && cd MONMINE && ./monmine`
+- **ZIP:** on GitHub, **Code → Download ZIP** and unzip. Then double-click **`MONMINE.command`** (Mac) or **`monmine.cmd`** (Windows), or run `./monmine` (Linux).
+</details>
+
 ## 1. First PC: start a group
-
-**Mac:** download the repo (**Code → Download ZIP**, or `git clone`) and double-click **`MONMINE.command`**. You can also run it in Terminal:
-
-```bash
-git clone https://github.com/ArhaanDev24/MONMINE
-```
-
-```bash
-cd MONMINE && ./monmine
-```
-
-**Windows:** **Code → Download ZIP**, unzip, double-click **`monmine.cmd`**, and click *Yes* on the one admin prompt.
-
-**Linux:** same as Mac (`./monmine`).
 
 The setup opens in the terminal:
 
@@ -142,11 +152,6 @@ You rarely need these, because the menu does everything.
 | `monmine setup` | Run the setup again (create or join a different group) |
 | `monmine firewall` | Re-apply the hub's firewall settings |
 
-**One-line install (Mac/Linux, no git needed).** This works only once the GitHub repo is public:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/ArhaanDev24/MONMINE/main/install.sh | bash
-```
 
 ## If something doesn't work
 
