@@ -961,7 +961,7 @@ def settings_menu(cfg):
                      "switch to %s" % ("full speed when plugged in (runs hot)" if cool else "cool (~half CPU, quiet)")))
     opts += [("t", "Tune for max speed", "benchmark thread counts (~5 min)"),
              ("u", "Update MONMINE", ""), ("s", "Run setup again", "create or join a different group"),
-             ("x", "Uninstall MONMINE from this PC", ""), ("b", "Back", "")]
+             ("x", "Remove MONMINE completely from this PC", ""), ("b", "Back", "")]
     k = choose(opts)
     if k == "p":
         pin = mm.new_pin()
@@ -988,9 +988,9 @@ def settings_menu(cfg):
     elif k == "s":
         wizard()
     elif k == "x":
-        if confirm("Really stop mining and uninstall MONMINE from this PC?", default=False):
-            run_bin("uninstall")
+        if remove_screen() != "cancelled":
             sys.exit(0)
+        pause()
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -1157,7 +1157,7 @@ def menu():
              else ORANGE + "connect your wallet to start mining!" + RESET),
             ("c", "Check everything", "finds and explains connection or pool problems"),
             ("l", "Logs", ""),
-            ("x", "Settings", "PIN, laptop mode, tune, update, uninstall"),
+            ("x", "Settings", "PIN, laptop mode, tune, update, remove"),
         ] + ([("u", "Update MONMINE", "version %s is ready" % upd["version"])] if upd.get("newer") else []) + [
             ("q", "Quit", "mining continues in the background"),
         ]
@@ -1191,6 +1191,39 @@ def menu():
                 pass
         elif k == "x":
             settings_menu(cfg)
+
+
+def remove_screen():
+    """`monmine remove`: delete MONMINE completely from this PC, after a typed confirmation."""
+    cfg = mm.load()
+    if TTY:
+        clear()
+    header("%sRemove MONMINE from this PC%s" % (BOLD, RESET))
+    print("  This deletes %severything%s MONMINE put on %s%s%s:" % (BOLD, RESET, BOLD, cfg.get("NAME") or "this PC", RESET))
+    print("    • stops mining and removes the background service")
+    print("    • removes the 'monmine' command and the hub's firewall rules")
+    print("    • sets the power settings back to normal (the PC can sleep again)")
+    print("    • deletes the folder %s%s%s: settings, the miner, logs" % (BOLD, mm.HOME, RESET))
+    print()
+    print("  %sYour Monero is not affected:%s it's in your wallet, or at the pool for your address." % (GREEN, RESET))
+    if cfg.get("ROLE") == "hub":
+        print("  %sThis PC is the hub.%s The other PCs keep mining to your wallet, but nothing can manage" % (GOLD + BOLD, RESET))
+        print("  them until you run %smonmine setup%s on another PC and join them to it." % (BOLD, RESET))
+    print()
+    ans = ask("Type DELETE to remove MONMINE completely (anything else cancels)")
+    if ans.strip() != "DELETE":
+        note("Cancelled. Nothing was removed.")
+        return "cancelled"
+    if cfg.get("ROLE") != "hub" and mm.configured():
+        nid = mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID")
+        if nid:
+            try:  # so the PC disappears from the dashboard instead of showing "offline"
+                mm.hub_call(cfg, "/api/control", {"forget": nid}, timeout=4)
+                ok_line("Removed this PC from the group's dashboard")
+            except Exception:
+                pass
+    cursor(True)
+    return run_bin("remove", "--confirmed")
 
 
 def update_first():
@@ -1229,6 +1262,9 @@ def main():
         if cmd == "doctor":
             import doctor
             return doctor.run()
+        if cmd in ("remove", "delete"):
+            rc = remove_screen()
+            return 0 if rc == "cancelled" else rc
         if cmd == "setup" or (not mm.configured() and cmd in ("", "dashboard", "code", "wallet")):
             if not TTY and cmd != "setup":
                 print("MONMINE is not set up yet. Run 'monmine' in a terminal.")

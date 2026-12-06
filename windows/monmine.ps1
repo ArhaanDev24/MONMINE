@@ -9,7 +9,7 @@
   and then opens the same MONMINE terminal UI as on Mac and Linux.
 
   Service commands used by the UI: install | start | stop | restart | logs |
-  tune [sec] | update | uninstall.  Compatible with Windows PowerShell 5.1.
+  tune [sec] | update | uninstall | remove.  Compatible with Windows PowerShell 5.1.
 #>
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$CliArgs)
 $ErrorActionPreference = "Stop"
@@ -355,6 +355,42 @@ function Cmd-Uninstall {
   Ok "MONMINE removed from this PC. Delete the $Root folder to remove everything."
 }
 
+function Cmd-Remove {
+  # Everything MONMINE put on this PC, then the folder itself (monmine's menu asked first).
+  $ok = (Test-Path (Join-Path $Root "lib\mm.py")) -and (Test-Path (Join-Path $Root "monmine.conf.example")) -and
+        ($Root -ne $env:USERPROFILE) -and ($Root.TrimEnd("\").Length -gt 3)
+  if (-not $ok) { Die "$Root doesn't look like a MONMINE folder; not deleting anything." }
+  Step "Stopping mining and removing the background service"
+  Stop-Miners
+  Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
+  Get-NetFirewallRule -DisplayName "MONMINE hub*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+  Step "Removing the monmine command"
+  foreach ($scope in @("Machine", "User")) {
+    $path = [Environment]::GetEnvironmentVariable("Path", $scope)
+    if ($path) {
+      $new = (($path -split ";") | Where-Object { $_ -and ($_.TrimEnd("\") -ne $Root.TrimEnd("\")) }) -join ";"
+      if ($new -ne $path) { [Environment]::SetEnvironmentVariable("Path", $new, $scope) }
+    }
+  }
+  Step "Power settings back to Windows defaults (sleep after 30 min when plugged in)"
+  powercfg /change standby-timeout-ac 30 | Out-Null
+  powercfg /change hibernate-timeout-ac 0 | Out-Null
+  if ((Read-Conf).LAPTOP -eq "1") {   # closing the lid sleeps again while charging
+    powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 1 | Out-Null
+    powercfg /setactive SCHEME_CURRENT | Out-Null
+  }
+  # MONMINE 3.2 and older added a Windows Security folder exclusion: take it away again
+  try { Remove-MpPreference -ExclusionPath $Root, $BinDir -ErrorAction SilentlyContinue } catch {}
+  Step "Deleting $Root"
+  Set-Location $env:TEMP
+  # this window runs from inside the folder: delete it a few seconds after MONMINE closes
+  Start-Process cmd.exe -ArgumentList "/c timeout /t 4 /nobreak >nul & rmdir /s /q `"$Root`"" -WindowStyle Hidden
+  Ok "MONMINE is completely removed from this PC (the folder disappears in a few seconds)."
+  Write-Host "    Left alone (other apps may use it): Python. To remove it too:"
+  Write-Host "    Settings > Apps > Installed apps > Python 3.12 > Uninstall."
+  exit 0
+}
+
 # Already set up? Before the menu opens: drop the old driver, ask about Windows
 # Security once, and bring the miner back if Windows Security removed it.
 function Repair-Miner {
@@ -388,5 +424,7 @@ switch ($Command) {
   "tune"      { Cmd-Tune ($Rest | Select-Object -First 1) }
   "update"    { Cmd-Update }
   "uninstall" { Cmd-Uninstall }
+  "remove"    { if ($Rest -contains "--confirmed") { Cmd-Remove } else { Open-UI } }
+  "delete"    { if ($Rest -contains "--confirmed") { Cmd-Remove } else { Open-UI } }
   default     { Open-UI }   # menu, setup, dashboard, status, code, wallet, group ...
 }

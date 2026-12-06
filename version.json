@@ -1,10 +1,9 @@
 {
-  "version": "3.2.3",
+  "version": "3.2.4",
   "date": "2026-12-06",
   "xmrig": "v6.27.0",
   "notes": [
-    "Typing monmine checks for a new version first, installs it, then opens",
-    "Windows: the monmine command works right after installing",
-    "Windows: MONMINE no longer changes Windows Security settings; it shows you how to allow the miner"
+    "New: monmine remove deletes MONMINE completely from a PC (also in Settings)",
+    "Typing monmine checks for a new version first, installs it, then opens"
   ]
 }

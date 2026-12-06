@@ -151,7 +151,9 @@ You rarely need these, because the menu does everything.
 | `monmine code` | Show the group PIN and how to join |
 | `monmine wallet` | Change the group's wallet or pool (on the hub) |
 | `monmine tune` | Find the fastest thread count for this PC |
-| `monmine logs` / `update` / `uninstall` | Miner log / update MONMINE / remove MONMINE |
+| `monmine logs` / `update` | Miner log / update MONMINE |
+| `monmine uninstall` | Remove the background service, keep the folder and settings |
+| `monmine remove` | **Delete MONMINE completely** from this PC (asks you to type DELETE) |
 | `monmine defender` | Windows: open Windows Security to allow the miner |
 | `monmine setup` | Run the setup again (create or join a different group) |
 | `monmine firewall` | Re-apply the hub's firewall settings |
@@ -180,6 +182,22 @@ The usual suspects:
 - **Windows 10/11 (64-bit):** nothing. MONMINE installs Python if needed. If your network is marked *Public*, MONMINE offers to switch it to *Private*, so the PCs can find each other.
 - **Linux:** any distro with systemd. Missing packages are installed with apt, dnf, yum, pacman, zypper or apk.
 - Every PC needs a **64-bit** CPU and OS, and must be on the **same network as the hub**. If a PC can't find the hub, choose *[J] Join a group by address* and type the address that the hub shows under *Add another PC*.
+
+## Remove MONMINE
+
+To delete MONMINE completely from a PC, type:
+
+```bash
+monmine remove
+```
+
+After you type `DELETE` to confirm, it:
+- stops mining and removes the background service;
+- removes the `monmine` command, the hub's firewall rules and the PC from the group's dashboard;
+- puts the power settings back to normal, so the PC can sleep again;
+- deletes the MONMINE folder with its settings, the miner and the logs.
+
+Your Monero is not affected: it's in your wallet, or at the pool for your address. Python (and on a Mac, Apple's Command Line Tools) stay installed, because other apps may use them. It's also in the menu: **Settings → Remove MONMINE completely**.
 
 ## Good to know
 

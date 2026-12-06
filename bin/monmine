@@ -377,6 +377,53 @@ cmd_uninstall() {
   info "MONMINE service removed. Your settings (monmine.conf) were kept; delete this folder to remove everything."
 }
 
+safe_to_delete() { # only ever delete a real MONMINE folder
+  local d="$1"
+  case "$d" in ""|/|"$HOME"|"$HOME/"|/Users|/home|/root|/usr|/usr/*|/etc|/etc/*|/System*|/Library) return 1 ;; esac
+  [ -f "$d/lib/mm.py" ] && [ -f "$d/monmine.conf.example" ] && [ -f "$d/bin/monmine" ]
+}
+
+cmd_remove() { # everything MONMINE put on this PC, then the folder itself (tui.py asked first)
+  safe_to_delete "$MONMINE_HOME" || die "$MONMINE_HOME doesn't look like a MONMINE folder; not deleting anything."
+  [ "$(id -u)" = 0 ] || { step "Your password is needed to remove the background service"; sudo -v; }
+  step "Stopping mining and removing the background service"
+  pkill -f "$MONMINE_HOME/lib/daemon.py" 2>/dev/null || true
+  pkill -f "$XMRIG_BIN" 2>/dev/null || true
+  cmd_uninstall >/dev/null 2>&1 || true
+  [ -L "$LINK" ] && as_root rm -f "$LINK"
+  if [ "$OS" = Darwin ]; then
+    step "Power settings back to Apple's defaults"
+    as_root pmset restoredefaults >/dev/null 2>&1 || warn "pmset restoredefaults failed (non-fatal)"
+  else
+    as_root rm -f /etc/sysctl.d/90-monmine.conf /etc/systemd/logind.conf.d/90-monmine.conf
+    as_root sysctl -q vm.nr_hugepages=0 >/dev/null 2>&1 || true
+    if has_systemd; then
+      as_root systemctl unmask -q sleep.target suspend.target hibernate.target hybrid-sleep.target 2>/dev/null || true
+      as_root systemctl kill -s HUP systemd-logind 2>/dev/null || true
+    fi
+    if command -v ufw >/dev/null && as_root ufw status 2>/dev/null | grep -q "8080:8089/tcp"; then
+      step "Firewall (ufw): removing MONMINE's hub ports"
+      as_root ufw delete allow 8080:8089/tcp >/dev/null 2>&1 || true
+      as_root ufw delete allow 18089/udp >/dev/null 2>&1 || true
+    fi
+    if command -v firewall-cmd >/dev/null && as_root firewall-cmd --state >/dev/null 2>&1; then
+      as_root firewall-cmd -q --permanent --remove-port=8080-8089/tcp --remove-port=18089/udp 2>/dev/null &&
+        as_root firewall-cmd -q --reload 2>/dev/null || true
+    fi
+  fi
+  step "Deleting $MONMINE_HOME"
+  local home="$MONMINE_HOME"
+  cd /
+  as_root rm -rf "$home"
+  if [ -e "$home" ]; then die "Couldn't delete $home completely. Delete it by hand."; fi
+  info "MONMINE is completely removed from this PC."
+  printf '    Left alone (other apps may use them): Python and Apple'"'"'s Command Line Tools,
+'
+  printf '    and Homebrew packages (cmake, hwloc, libuv) if MONMINE installed them.
+'
+  exit 0
+}
+
 cmd_link() { # put `monmine` on the PATH
   local target="$MONMINE_HOME/monmine"
   if [ "$(command -v monmine 2>/dev/null || true)" = "$LINK" ] && [ -L "$LINK" ]; then return 0; fi
@@ -483,7 +530,8 @@ ${O}${B}MONMINE${N} — Monero mining for every PC you own, pooled into one wall
   ${B}monmine tune${N} [sec]      benchmark thread counts for the best hashrate
   ${B}monmine logs${N}            follow the miner log
   ${B}monmine update${N}          update MONMINE (git pull) and restart
-  ${B}monmine uninstall${N}       remove the background service
+  ${B}monmine uninstall${N}       remove the background service (keeps settings)
+  ${B}monmine remove${N}          delete MONMINE completely from this PC
   ${B}monmine run${N}             run in the foreground (Linux without systemd)
 EOF
 }
@@ -505,6 +553,7 @@ main() {
     update) cmd_update ;;
     link) cmd_link ;;
     uninstall) cmd_uninstall ;;
+    remove|delete) if [ "${1:-}" = --confirmed ]; then cmd_remove; else tui remove; fi ;;
     help|-h|--help) usage ;;
     *) usage; exit 1 ;;
   esac
