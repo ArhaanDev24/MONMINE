@@ -1,0 +1,395 @@
+#!/usr/bin/env bash
+# MONMINE — Monero miner + cluster controller for Macs (Apple Silicon & Intel).
+# Wraps XMRig, built from source with a 0% dev fee by default.
+# Written for the stock macOS bash 3.2: no associative arrays, no ${x,,}.
+set -euo pipefail
+
+MONMINE_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CONF="$MONMINE_HOME/monmine.conf"
+LOCAL_CONF="$MONMINE_HOME/monmine.local.conf"
+BUILD_DIR="$MONMINE_HOME/build"
+XMRIG_BIN="$BUILD_DIR/bin/xmrig"
+RUN_DIR="$MONMINE_HOME/run"
+LOG_DIR="$MONMINE_HOME/logs"
+XMRIG_CONFIG="$RUN_DIR/config.json"
+LOG_FILE="$LOG_DIR/xmrig.log"
+LABEL="com.monmine.miner"
+PLIST="/Library/LaunchDaemons/$LABEL.plist"
+OS="$(uname -s)"
+
+# ── output helpers ───────────────────────────────────────────────────────────
+if [ -t 1 ]; then B=$'\033[1m'; G=$'\033[32m'; Y=$'\033[33m'; R=$'\033[31m'; N=$'\033[0m'
+else B=""; G=""; Y=""; R=""; N=""; fi
+info() { printf '%s==>%s %s\n' "$G" "$N" "$*"; }
+warn() { printf '%s!!%s  %s\n' "$Y" "$N" "$*" >&2; }
+die()  { printf '%sERROR:%s %s\n' "$R" "$N" "$*" >&2; exit 1; }
+
+# ── configuration ────────────────────────────────────────────────────────────
+load_conf() {
+  [ -f "$CONF" ] || die "No monmine.conf yet. Run: $0 init"
+  # shellcheck disable=SC1090
+  . "$CONF"
+  # shellcheck disable=SC1090
+  [ -f "$LOCAL_CONF" ] && . "$LOCAL_CONF"
+  : "${POOL_URL:=pool.supportxmr.com:443}" "${POOL_TLS:=true}" "${BACKUP_POOL_URL:=}"
+  : "${BACKUP_POOL_TLS:=true}" "${NODES:=local}" "${SSH_USER:=}" "${REMOTE_DIR:=MONMINE}"
+  : "${THREADS:=auto}" "${CPU_PRIORITY:=3}" "${DONATE_LEVEL:=0}" "${API_PORT:=18088}"
+  : "${API_TOKEN:=}" "${DASHBOARD_PORT:=8080}" "${XMRIG_VERSION:=v6.27.0}"
+  : "${WORKER_NAME:=$(default_worker_name)}"
+  export WALLET POOL_URL POOL_TLS BACKUP_POOL_URL BACKUP_POOL_TLS NODES SSH_USER REMOTE_DIR \
+         THREADS CPU_PRIORITY DONATE_LEVEL API_PORT API_TOKEN DASHBOARD_PORT WORKER_NAME
+}
+
+default_worker_name() {
+  local n=""
+  [ "$OS" = Darwin ] && n="$(scutil --get LocalHostName 2>/dev/null || true)"
+  [ -n "$n" ] || n="$(hostname -s 2>/dev/null || hostname)"
+  printf '%s' "$n" | tr -c 'A-Za-z0-9_.\n-' '-'
+}
+
+valid_wallet() {
+  # Standard/sub-address: 95 chars starting with 4/8; integrated: 106 chars starting with 4.
+  printf '%s' "$1" | grep -Eq '^([48][1-9A-HJ-NP-Za-km-z]{94}|4[1-9A-HJ-NP-Za-km-z]{105})$'
+}
+
+check_conf() {
+  [ -n "${WALLET:-}" ] || die "WALLET is empty in monmine.conf"
+  valid_wallet "$WALLET" || die "WALLET does not look like a Monero address (4.../8..., 95 chars)"
+  case "$THREADS" in auto|[1-9]|[1-9][0-9]|[1-9][0-9][0-9]) ;; *) die "THREADS must be 'auto' or a number" ;; esac
+  case "$DONATE_LEVEL" in [0-9]|[1-9][0-9]) ;; *) die "DONATE_LEVEL must be 0-99" ;; esac
+  case "$CPU_PRIORITY" in [0-5]) ;; *) die "CPU_PRIORITY must be 0-5" ;; esac
+}
+
+set_conf_value() { # file key value — replace or append KEY="value"
+  local file="$1" key="$2" val="$3" tmp
+  tmp="$(mktemp)"
+  [ -f "$file" ] && grep -v "^$key=" "$file" > "$tmp" || true
+  printf '%s="%s"\n' "$key" "$val" >> "$tmp"
+  mv "$tmp" "$file"
+}
+
+cmd_init() {
+  if [ ! -f "$CONF" ]; then cp "$MONMINE_HOME/monmine.conf.example" "$CONF"; fi
+  chmod 600 "$CONF"
+  # shellcheck disable=SC1090
+  . "$CONF"
+  local w="${WALLET:-}" nodes="${NODES:-local}" ans
+  printf '%sMonero wallet address%s [%s]: ' "$B" "$N" "${w:-none}"; read -r ans || true
+  [ -n "$ans" ] && w="$ans"
+  valid_wallet "$w" || die "That does not look like a Monero address."
+  set_conf_value "$CONF" WALLET "$w"
+  printf '%sCluster nodes%s, space separated; "local" = this Mac [%s]: ' "$B" "$N" "$nodes"; read -r ans || true
+  [ -n "$ans" ] && set_conf_value "$CONF" NODES "$ans"
+  if [ -z "${API_TOKEN:-}" ]; then
+    set_conf_value "$CONF" API_TOKEN "$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)"
+  fi
+  info "Saved $CONF"
+  echo "Next: '$0 install' on this Mac, or '$0 cluster setup' for every node."
+}
+
+# ── build ────────────────────────────────────────────────────────────────────
+ncpu() { if [ "$OS" = Darwin ]; then sysctl -n hw.ncpu; else nproc; fi; }
+
+ensure_deps() {
+  if [ "$OS" = Darwin ]; then
+    xcode-select -p >/dev/null 2>&1 || die "Xcode Command Line Tools missing. Run: xcode-select --install"
+    local brew=""
+    for b in brew /opt/homebrew/bin/brew /usr/local/bin/brew; do
+      command -v "$b" >/dev/null 2>&1 && { brew="$b"; break; }
+    done
+    [ -n "$brew" ] || die "Homebrew missing. Install it from https://brew.sh, then re-run."
+    eval "$("$brew" shellenv)"
+    info "Installing build dependencies with Homebrew (cmake libuv openssl@3 hwloc)"
+    "$brew" install cmake libuv openssl@3 hwloc >/dev/null 2>&1 || "$brew" install cmake libuv openssl@3 hwloc
+  else
+    for t in cmake git make gcc g++; do command -v "$t" >/dev/null || die "missing build tool: $t"; done
+  fi
+}
+
+cmd_build() {
+  load_conf
+  ensure_deps
+  local src="$BUILD_DIR/xmrig-src"
+  mkdir -p "$BUILD_DIR/bin"
+  if [ ! -d "$src/.git" ] || [ "$(git -C "$src" describe --tags --exact-match 2>/dev/null || true)" != "$XMRIG_VERSION" ]; then
+    rm -rf "$src"
+    info "Downloading XMRig $XMRIG_VERSION"
+    git clone -q --depth 1 --branch "$XMRIG_VERSION" https://github.com/xmrig/xmrig.git "$src"
+  fi
+  git -C "$src" checkout -q -- src/donate.h
+  # XMRig is GPL software; this sets the compiled-in minimum fee to your choice.
+  sed -i.bak -E "s/(kDefaultDonateLevel = )[0-9]+/\1$DONATE_LEVEL/; s/(kMinimumDonateLevel = )[0-9]+/\1$DONATE_LEVEL/" "$src/src/donate.h"
+  rm -f "$src/src/donate.h.bak"
+
+  local flags="-DCMAKE_BUILD_TYPE=Release -DWITH_OPENCL=OFF -DWITH_CUDA=OFF -DWITH_HWLOC=ON"
+  # Only Monero (RandomX) is needed: drop other algorithm families for a leaner binary.
+  flags="$flags -DWITH_KAWPOW=OFF -DWITH_GHOSTRIDER=OFF -DWITH_ARGON2=OFF -DWITH_CN_LITE=OFF -DWITH_CN_HEAVY=OFF -DWITH_CN_PICO=OFF -DWITH_CN_FEMTO=OFF"
+  if [ "$OS" = Darwin ]; then
+    flags="$flags -DOPENSSL_ROOT_DIR=$(brew --prefix openssl@3)"
+  fi
+  info "Compiling XMRig (donate level $DONATE_LEVEL%) — this takes a few minutes"
+  mkdir -p "$src/build"
+  # shellcheck disable=SC2086
+  (cd "$src/build" && cmake .. $flags >/dev/null 2>&1 && make -j"$(ncpu)" >/dev/null) \
+    || die "XMRig build failed. Re-run with: (cd $src/build && cmake .. && make) to see the error."
+  cp "$src/build/xmrig" "$XMRIG_BIN"
+  info "Built $XMRIG_BIN ($("$XMRIG_BIN" --version | head -1))"
+}
+
+# ── config + service ─────────────────────────────────────────────────────────
+write_config() {
+  load_conf; check_conf
+  mkdir -p "$RUN_DIR" "$LOG_DIR"
+  LOG_FILE="$LOG_FILE" python3 "$MONMINE_HOME/lib/genconfig.py" "$XMRIG_CONFIG"
+}
+
+rotate_log() {
+  [ -f "$LOG_FILE" ] || return 0
+  local size; size=$(wc -c < "$LOG_FILE" | tr -d ' ')
+  if [ "$size" -gt 52428800 ]; then mv -f "$LOG_FILE" "$LOG_FILE.1"; fi
+}
+
+xml_escape() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
+
+write_plist() {
+  local user; user="$(id -un)"
+  local tmp; tmp="$(mktemp)"
+  cat > "$tmp" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/caffeinate</string><string>-ims</string>
+    <string>$(xml_escape "$XMRIG_BIN")</string>
+    <string>--config=$(xml_escape "$XMRIG_CONFIG")</string>
+  </array>
+  <key>UserName</key><string>$(xml_escape "$user")</string>
+  <key>WorkingDirectory</key><string>$(xml_escape "$RUN_DIR")</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>15</integer>
+  <!-- Interactive = no launchd CPU throttling, and P-cores on Apple Silicon -->
+  <key>ProcessType</key><string>Interactive</string>
+  <key>StandardOutPath</key><string>/dev/null</string>
+  <key>StandardErrorPath</key><string>$(xml_escape "$LOG_DIR/xmrig.err")</string>
+</dict>
+</plist>
+EOF
+  sudo install -m 644 -o root -g wheel "$tmp" "$PLIST"
+  rm -f "$tmp"
+}
+
+need_macos() { [ "$OS" = Darwin ] || die "'$1' manages a macOS launchd service. On Linux use: $0 run"; }
+
+service_loaded() { sudo launchctl print "system/$LABEL" >/dev/null 2>&1; }
+
+cmd_install() {
+  need_macos install
+  load_conf; check_conf
+  info "Installing MONMINE on $(default_worker_name) (worker: $WORKER_NAME)"
+  sudo -v
+  [ -x "$XMRIG_BIN" ] && "$XMRIG_BIN" --version 2>/dev/null | grep "${XMRIG_VERSION#v}" >/dev/null || cmd_build
+  write_config
+  info "Configuring power: never sleep, auto-restart after power loss, wake on LAN"
+  sudo pmset -a sleep 0 disksleep 0 powernap 0 autorestart 1 womp 1 >/dev/null 2>&1 || warn "pmset failed (non-fatal)"
+  sudo pmset -a displaysleep 10 >/dev/null 2>&1 || true
+  write_plist
+  cmd_start
+  echo
+  info "Done. This Mac now mines at boot (no login needed) until you run: $0 stop"
+  echo "    Optional: '$0 tune' benchmarks thread counts for the best hashrate."
+}
+
+cmd_start() {
+  need_macos start
+  write_config
+  [ -f "$PLIST" ] || write_plist
+  rotate_log
+  sudo launchctl enable "system/$LABEL"
+  if service_loaded; then
+    sudo launchctl kickstart -k "system/$LABEL"
+  else
+    sudo launchctl bootstrap system "$PLIST"
+  fi
+  info "Miner started on $WORKER_NAME → $POOL_URL"
+}
+
+cmd_stop() {
+  need_macos stop
+  if service_loaded; then sudo launchctl bootout "system/$LABEL" 2>/dev/null || true; fi
+  # disabled = stays off after reboot too, until `monmine start`
+  sudo launchctl disable "system/$LABEL"
+  info "Miner stopped on $(default_worker_name) (will stay off after reboot)"
+}
+
+cmd_restart() { cmd_start; }
+
+cmd_uninstall() {
+  need_macos uninstall
+  cmd_stop || true
+  sudo launchctl enable "system/$LABEL" 2>/dev/null || true
+  sudo rm -f "$PLIST"
+  rm -rf "$RUN_DIR"
+  info "Service removed. Build in $BUILD_DIR and logs in $LOG_DIR were kept."
+}
+
+cmd_run() { # foreground, any OS — for testing
+  write_config
+  [ -x "$XMRIG_BIN" ] || cmd_build
+  exec "$XMRIG_BIN" --config="$XMRIG_CONFIG"
+}
+
+cmd_logs() { mkdir -p "$LOG_DIR"; touch "$LOG_FILE"; tail -n 50 -F "$LOG_FILE"; }
+
+cmd_status() {
+  load_conf
+  python3 "$MONMINE_HOME/dashboard/dashboard.py" --once --nodes local
+}
+
+# ── tuning ───────────────────────────────────────────────────────────────────
+thread_candidates() {
+  local total phys p
+  total="$(ncpu)"
+  if [ "$OS" = Darwin ]; then
+    phys="$(sysctl -n hw.physicalcpu)"
+    p="$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || echo "$phys")"
+  else
+    phys="$(lscpu -p=core,socket 2>/dev/null | grep -v '^#' | sort -u | wc -l | tr -d ' ')"
+    [ "$phys" -gt 0 ] 2>/dev/null || phys="$total"; p="$phys"
+  fi
+  # performance cores, halfway to all cores, physical cores, all logical cores
+  printf '%s\n' "$p" "$(( (p + total) / 2 ))" "$phys" "$total" | awk '$1>0' | sort -n -u
+}
+
+bench_threads() { # threads seconds → prints H/s (10s average at the end of the run)
+  local t="$1" secs="$2" log pid
+  log="$(mktemp)"
+  "$XMRIG_BIN" --bench=10M --threads="$t" --print-time=10 --no-color --log-file="$log" >/dev/null 2>&1 &
+  pid=$!
+  sleep "$secs"
+  kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true
+  grep 'speed 10s/60s/15m' "$log" | tail -1 | sed -E 's/.*speed 10s\/60s\/15m ([0-9.]+).*/\1/' | grep -E '^[0-9.]+$' || echo 0
+  rm -f "$log"
+}
+
+cmd_tune() {
+  load_conf
+  [ -x "$XMRIG_BIN" ] || cmd_build
+  local secs="${1:-75}" best=0 best_t="" t hr was_running=0
+  if [ "$OS" = Darwin ] && service_loaded; then
+    was_running=1; info "Pausing the miner service while benchmarking"
+    sudo launchctl bootout "system/$LABEL" 2>/dev/null || true
+  fi
+  info "Benchmarking thread counts ($secs s each, includes ~20 s dataset init)"
+  for t in $(thread_candidates); do
+    hr="$(bench_threads "$t" "$secs")"
+    printf '    %3s threads : %10s H/s\n' "$t" "$hr"
+    if awk -v a="$hr" -v b="$best" 'BEGIN{exit !(a>b)}'; then best="$hr"; best_t="$t"; fi
+  done
+  [ -n "$best_t" ] || die "Benchmark produced no results; check '$XMRIG_BIN --bench=1M'"
+  set_conf_value "$LOCAL_CONF" THREADS "$best_t"
+  info "Best: $best_t threads at $best H/s — saved to monmine.local.conf"
+  if [ "$was_running" = 1 ]; then cmd_start; fi
+}
+
+# ── cluster ──────────────────────────────────────────────────────────────────
+ssh_target() { if [ -n "$SSH_USER" ]; then echo "$SSH_USER@$1"; else echo "$1"; fi; }
+
+on_node() { # node command...  (runs `monmine <command>` on the node)
+  local node="$1"; shift
+  if [ "$node" = local ]; then
+    "$0" "$@"
+  else
+    # shellcheck disable=SC2029
+    ssh -t "$(ssh_target "$node")" "cd \"\$HOME/$REMOTE_DIR\" && ./bin/monmine $*"
+  fi
+}
+
+sync_node() {
+  local node="$1"
+  [ "$node" = local ] && return 0
+  info "Copying MONMINE to $node:~/$REMOTE_DIR"
+  rsync -az --delete --exclude build/ --exclude logs/ --exclude run/ --exclude .git/ \
+        --exclude monmine.local.conf --exclude __pycache__/ \
+        "$MONMINE_HOME/" "$(ssh_target "$node"):$REMOTE_DIR/"
+}
+
+cmd_cluster() {
+  load_conf
+  local sub="${1:-status}" node failed=""
+  [ $# -gt 0 ] && shift
+  case "$sub" in
+    setup|update)
+      check_conf
+      for node in $NODES; do
+        printf '\n%s── %s ──%s\n' "$B" "$node" "$N"
+        { sync_node "$node" && on_node "$node" install; } || failed="$failed $node"
+      done ;;
+    start|stop|restart|tune)
+      for node in $NODES; do
+        printf '\n%s── %s ──%s\n' "$B" "$node" "$N"
+        { [ "$sub" = stop ] || sync_node "$node"; } && on_node "$node" "$sub" "$@" || failed="$failed $node"
+      done ;;
+    status)
+      python3 "$MONMINE_HOME/dashboard/dashboard.py" --once ;;
+    *) die "unknown cluster command: $sub (setup|update|start|stop|restart|tune|status)" ;;
+  esac
+  [ -z "$failed" ] || die "failed on:$failed"
+}
+
+cmd_dashboard() {
+  load_conf
+  python3 "$MONMINE_HOME/dashboard/dashboard.py" --port "$DASHBOARD_PORT"
+}
+
+usage() {
+  cat <<EOF
+${B}MONMINE${N} — Monero miner & cluster for Macs (XMRig inside)
+
+${B}Setup${N}
+  init                 create monmine.conf (wallet, cluster nodes, API token)
+  install              build XMRig, install boot service, start mining (this Mac)
+  tune [seconds]       benchmark thread counts and keep the fastest
+
+${B}This Mac${N}
+  start | stop | restart   control the miner (stop = stays off after reboot)
+  status                   hashrate, shares, pool
+  logs                     follow the miner log
+  run                      run in the foreground (any OS, for testing)
+  build                    (re)compile XMRig only
+  uninstall                remove the boot service
+
+${B}Cluster${N} (every Mac in NODES, all mining to the same wallet)
+  cluster setup        copy MONMINE to every node, build & start it
+  cluster update       push config changes (wallet, pool...) and restart
+  cluster start|stop|restart|tune
+  cluster status       combined hashrate table
+  dashboard            live web dashboard on http://localhost:\${DASHBOARD_PORT:-8080}
+EOF
+}
+
+main() {
+  local cmd="${1:-help}"; [ $# -gt 0 ] && shift
+  case "$cmd" in
+    init) cmd_init ;;
+    install) cmd_install ;;
+    build) cmd_build ;;
+    start) cmd_start ;;
+    stop) cmd_stop ;;
+    restart) cmd_restart ;;
+    status) cmd_status ;;
+    logs) cmd_logs ;;
+    run) cmd_run ;;
+    tune) cmd_tune "$@" ;;
+    uninstall) cmd_uninstall ;;
+    cluster) cmd_cluster "$@" ;;
+    dashboard) cmd_dashboard ;;
+    help|-h|--help) usage ;;
+    *) usage; exit 1 ;;
+  esac
+}
+
+main "$@"

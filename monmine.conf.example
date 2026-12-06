@@ -1,0 +1,45 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  MONMINE configuration  (copy to monmine.conf, or run: ./bin/monmine init)
+#  This file is shared by every machine in the cluster: `monmine cluster setup`
+#  copies it to all nodes, so every Mac mines to the SAME wallet.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Your Monero wallet address (starts with 4 or 8, 95 characters).
+WALLET=""
+
+# Primary pool (host:port). SupportXMR: 0.6% fee, PPLNS, TLS on port 443.
+POOL_URL="pool.supportxmr.com:443"
+POOL_TLS="true"
+# Failover pool used automatically if the primary is unreachable (same wallet).
+# Leave empty to disable.
+BACKUP_POOL_URL="pool.hashvault.pro:443"
+BACKUP_POOL_TLS="true"
+
+# Cluster nodes. Use "local" for the Mac you run the commands from, and the
+# hostname / IP of every other Mac (Remote Login must be enabled on them).
+# Example with two Mac minis, controlled from the first one:
+#   NODES="local mac-mini-2.local"
+NODES="local"
+# SSH user on the remote nodes (empty = same as your current user).
+SSH_USER=""
+# Where the project is copied on remote nodes (relative to their home dir).
+REMOTE_DIR="MONMINE"
+
+# Mining threads: "auto" lets XMRig decide; `monmine tune` benchmarks and
+# stores the fastest value per machine in monmine.local.conf.
+THREADS="auto"
+# CPU priority for mining threads, 0 (idle) .. 5 (highest). Machines are
+# dedicated miners, so a high priority is fine.
+CPU_PRIORITY="3"
+
+# Developer donation in % (0 = everything goes to you). XMRig is free
+# software; consider setting 1 to support its developers.
+DONATE_LEVEL="0"
+
+# XMRig HTTP API used by `monmine status` and the dashboard (read-only).
+API_PORT="18088"
+API_TOKEN=""            # generated automatically by `monmine init`
+DASHBOARD_PORT="8080"
+
+# XMRig release to build.
+XMRIG_VERSION="v6.27.0"

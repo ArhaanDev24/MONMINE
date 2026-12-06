@@ -1,0 +1,8 @@
+# your personal settings (wallet, API token) and per-machine overrides
+monmine.conf
+monmine.local.conf
+# build output, logs, runtime files
+build/
+logs/
+run/
+__pycache__/
