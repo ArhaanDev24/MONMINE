@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MONMINE — Instruction Booklet</title>
-<meta name="description" content="MONMINE puts all your own computers to work mining Monero into one wallet. Install with one command, join PCs with a 4-digit PIN, pick a mining mode, and see what the electricity costs.">
-<meta property="og:title" content="MONMINE — Instruction Booklet">
-<meta property="og:description" content="All your PCs, one Monero wallet. Install with one command, join with a PIN.">
+<title>MONMINE — mine Monero on all your PCs</title>
+<meta name="description" content="Put all your own computers to work mining Monero into one wallet. One command to install, a 4-digit PIN to join.">
+<meta property="og:title" content="MONMINE — mine Monero on all your PCs">
+<meta property="og:description" content="One command to install. A 4-digit PIN to join. All your PCs, one wallet.">
 <meta name="theme-color" content="#f2ead7">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect x='3' y='5' width='10' height='8' fill='%23d7af5f'/%3E%3Crect x='2' y='7' width='12' height='4' fill='%23d7af5f'/%3E%3Crect x='5' y='4' width='6' height='1' fill='%23af8700'/%3E%3Crect x='6' y='8' width='1' height='1' fill='%23875f00'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%23875f00'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -14,614 +14,340 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Silkscreen&display=swap" rel="stylesheet">
 <style>
 :root {
-  --paper: #f2ead7; --paper2: #e9dfc6; --ink: #1d1b17; --ink2: #4a453c; --faint: #8a8170;
-  --accent: #e8641c; --rule: #1d1b17;
-  --serif: "Literata", Georgia, "Times New Roman", serif;
+  --paper: #f2ead7; --card: #fbf7ec; --ink: #1d1b17; --ink2: #5a544a; --line: #d3c8ad;
+  --accent: #e8641c;
+  --serif: "Literata", Georgia, serif;
   --cond: "Barlow Condensed", "Arial Narrow", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
   --pixel: "Silkscreen", var(--mono);
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-body {
-  margin: 0; color: var(--ink); background: var(--paper);
-  font: 18.5px/1.58 var(--serif); font-optical-sizing: auto;
-  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
-}
-/* paper grain */
+body { margin: 0; color: var(--ink); background: var(--paper); font: 19px/1.55 var(--serif); -webkit-font-smoothing: antialiased; }
 body::before {
-  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50; opacity: .33; mix-blend-mode: multiply;
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50; opacity: .3; mix-blend-mode: multiply;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45  0 0 0 0 .4  0 0 0 0 .3  0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a { color: inherit; text-underline-offset: 3px; }
 a:hover { color: var(--accent); }
-::selection { background: var(--accent); color: var(--paper); }
-code, kbd { font-family: var(--mono); font-size: .86em; }
-code { background: var(--paper2); padding: .05em .3em; }
-kbd { border: 1px solid var(--ink); border-bottom-width: 2px; padding: 0 .35em; background: var(--paper); }
-p { margin: 0 0 1em; }
-.wrap { max-width: 1060px; margin: 0 auto; padding: 0 28px; }
+::selection { background: var(--accent); color: #fff; }
+code { font-family: var(--mono); font-size: .88em; background: #e6dcc3; padding: .08em .35em; border-radius: 3px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 32px; }
+section { padding: 110px 0; border-top: 2px solid var(--ink); }
+.kicker { font: 700 15px/1 var(--cond); letter-spacing: .22em; text-transform: uppercase; color: var(--accent); margin: 0 0 14px; }
+h2 { font: 700 clamp(40px, 6vw, 68px)/.98 var(--cond); text-transform: uppercase; margin: 0 0 16px; letter-spacing: .005em; }
+.sub { font-size: 21px; color: var(--ink2); margin: 0 0 48px; max-width: 34em; }
 
-/* ── cover ─────────────────────────────────────────────── */
-.cover { padding: 44px 0 56px; }
-.cover-box { border: 3px solid var(--ink); background: var(--paper); box-shadow: 8px 8px 0 var(--ink); padding: 26px 30px 30px; position: relative; }
-.cover-top { display: flex; justify-content: space-between; gap: 16px; font: 600 14px/1 var(--cond); letter-spacing: .14em; text-transform: uppercase; border-bottom: 1px solid var(--ink); padding-bottom: 12px; }
-.logo { font: 400 clamp(46px, 9.5vw, 104px)/.95 var(--pixel); letter-spacing: .02em; margin: 24px 0 4px; }
-.logo span { color: var(--accent); }
-.subtitle { font: 600 clamp(20px, 2.6vw, 28px)/1.2 var(--cond); letter-spacing: .2em; text-transform: uppercase; margin: 0 0 22px; }
-.screen { border: 3px solid var(--ink); background: #000; line-height: 0; position: relative; }
-.screen canvas { width: 100%; height: auto; image-rendering: pixelated; image-rendering: crisp-edges; display: block; aspect-ratio: 192 / 108; }
-figcaption, .caption { font: italic 15px/1.45 var(--serif); color: var(--ink2); margin-top: 8px; }
-figcaption b, .caption b { font-style: normal; font-family: var(--cond); letter-spacing: .06em; text-transform: uppercase; color: var(--ink); }
-.cover-foot { display: grid; grid-template-columns: 1fr auto; gap: 18px 30px; align-items: end; margin-top: 22px; }
-.platforms { font: 600 19px/1.2 var(--cond); letter-spacing: .12em; text-transform: uppercase; }
-.platforms small { display: block; font: italic 15px/1.4 var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink2); margin-top: 4px; }
-.sound { font: 600 13px/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; background: none; border: 1px solid var(--ink); color: var(--ink); padding: 7px 10px; cursor: pointer; }
+/* ── top bar ── */
+.bar { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+.mark { font: 400 26px/1 var(--pixel); text-decoration: none; }
+.mark span { color: var(--accent); }
+.bar nav { display: flex; gap: 28px; font: 600 16px/1 var(--cond); letter-spacing: .14em; text-transform: uppercase; }
+.bar nav a { text-decoration: none; }
+
+/* ── hero ── */
+.hero { padding: 40px 0 100px; }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 56px; align-items: center; }
+.hero h1 { font: 400 clamp(54px, 8vw, 92px)/.95 var(--pixel); margin: 0 0 18px; letter-spacing: -.01em; }
+.hero h1 span { color: var(--accent); }
+.hero .tag { font: 700 clamp(26px, 3.2vw, 36px)/1.1 var(--cond); text-transform: uppercase; margin: 0 0 10px; }
+.hero .tag2 { font-size: 20px; color: var(--ink2); margin: 0 0 34px; }
+.screen { border: 3px solid var(--ink); background: #000; line-height: 0; box-shadow: 10px 10px 0 var(--ink); }
+.screen canvas { width: 100%; height: auto; display: block; aspect-ratio: 192 / 108; image-rendering: pixelated; image-rendering: crisp-edges; }
+.screen-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 22px; font: italic 15px/1.3 var(--serif); color: var(--ink2); }
+.sound { font: 600 13px/1 var(--cond); letter-spacing: .14em; text-transform: uppercase; background: none; border: 1.5px solid var(--ink); color: var(--ink); padding: 7px 11px; cursor: pointer; }
 .sound[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 
-/* ── booklet pages ─────────────────────────────────────── */
-.page { padding: 0 0 8px; }
-.runhead { display: flex; justify-content: space-between; gap: 12px; border-bottom: 2px solid var(--ink); padding: 0 0 7px; margin: 0 0 34px; font: 600 13px/1 var(--cond); letter-spacing: .16em; text-transform: uppercase; }
-.runhead span:last-child { color: var(--ink2); }
-.spread { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 0 44px; }
-.margin { font: 14.5px/1.5 var(--serif); color: var(--ink2); }
-.margin .note { border-top: 1px solid var(--ink); padding-top: 8px; margin-bottom: 22px; }
-.margin .note b { display: block; font: 600 13px/1.3 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--ink); margin-bottom: 3px; }
-.body { max-width: 720px; min-width: 0; }
-h2 { font: 700 clamp(38px, 5.4vw, 56px)/1 var(--cond); text-transform: uppercase; letter-spacing: .01em; margin: 0 0 6px; }
-h2 .no { color: var(--accent); margin-right: .18em; }
-.lede { font: italic 21px/1.45 var(--serif); color: var(--ink2); margin: 0 0 26px; }
-h3 { font: 700 21px/1.2 var(--cond); letter-spacing: .1em; text-transform: uppercase; margin: 30px 0 10px; }
-.folio { text-align: center; font: 500 14px/1 var(--mono); color: var(--ink2); margin: 46px 0 52px; display: flex; align-items: center; gap: 16px; }
-.folio::before, .folio::after { content: ""; flex: 1; border-top: 1px solid var(--ink); }
+/* ── install box ── */
+.install { background: var(--ink); color: var(--paper); border-radius: 4px; padding: 8px; box-shadow: 8px 8px 0 var(--accent); }
+.tabs { display: flex; gap: 6px; padding: 4px 4px 10px; }
+.tabs button { flex: 1; font: 700 16px/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; background: transparent; color: #a79f8d; border: 1.5px solid #4a453c; border-radius: 3px; padding: 11px 10px; cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+.cmd { display: flex; flex-direction: column; background: #2a2722; border-radius: 3px; }
+.cmd code { background: none; color: #fff; font-size: 15.5px; line-height: 1.5; padding: 18px 18px 16px; overflow-wrap: anywhere; border-radius: 0; }
+.cmd code::before { content: "$ "; color: var(--accent); }
+.cmd.win code::before { content: "> "; }
+.copy { font: 700 18px/1 var(--cond); letter-spacing: .16em; text-transform: uppercase; background: var(--accent); color: #fff; border: none; border-radius: 0 0 3px 3px; padding: 15px 22px; cursor: pointer; }
+.copy:hover { filter: brightness(1.08); }
+.copy.done { background: #2f8a3c; }
+.how { font-size: 15.5px; line-height: 1.45; color: #cfc6b2; padding: 12px 6px 6px; margin: 0; }
+.how b { color: #fff; font-weight: 600; }
+.then { margin: 18px 0 0; font-size: 17px; color: var(--ink2); }
 
-/* contents */
-.toc { list-style: none; padding: 0; margin: 0; max-width: 640px; counter-reset: none; }
-.toc li { display: flex; align-items: baseline; gap: 8px; font: 500 22px/1.3 var(--cond); letter-spacing: .05em; text-transform: uppercase; padding: 6px 0; }
-.toc li a { text-decoration: none; display: contents; }
-.toc .n { color: var(--accent); min-width: 1.6em; font-weight: 700; }
-.toc .dots { flex: 1; border-bottom: 2px dotted var(--ink); transform: translateY(-6px); min-width: 20px; }
-.toc .pg { font: 500 16px/1 var(--mono); }
-.toc li:hover { color: var(--accent); }
+/* ── steps ── */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+.step { background: var(--card); border: 2px solid var(--ink); padding: 30px 28px 32px; }
+.step .n { font: 700 64px/1 var(--cond); color: var(--accent); }
+.step h3 { font: 700 28px/1.1 var(--cond); text-transform: uppercase; margin: 10px 0 10px; }
+.step p { margin: 0; color: var(--ink2); font-size: 17.5px; }
+.pin { display: flex; gap: 8px; margin-top: 18px; }
+.pin canvas { width: 44px; height: 62px; image-rendering: pixelated; border: 2px solid var(--ink); background: var(--paper); }
 
-/* steps */
-ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 0 0 1em; }
-ol.steps > li { counter-increment: s; position: relative; padding: 0 0 14px 46px; }
-ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 30px; height: 30px; border: 2px solid var(--ink); border-radius: 50%; font: 700 17px/26px var(--cond); text-align: center; }
-ul.plain { padding-left: 1.1em; margin: 0 0 1em; }
-ul.plain li { margin-bottom: 4px; }
+/* ── modes ── */
+.pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+.pad button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; background: var(--card); border: 2px solid var(--ink); padding: 24px 22px; cursor: pointer; color: var(--ink); font: inherit; transition: transform .08s; }
+.pad button:hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--ink); }
+.pad .t { font: 700 26px/1.05 var(--cond); text-transform: uppercase; }
+.pad .d { font-size: 16.5px; color: var(--ink2); margin-top: 8px; }
+.pad .bars { display: flex; gap: 3px; margin-bottom: 18px; }
+.pad .bars i { width: 10px; height: 22px; border: 1.5px solid var(--ink); }
+.pad .bars i.on { background: var(--ink); }
+.pad button[aria-pressed="true"] { background: var(--ink); color: var(--paper); box-shadow: 6px 6px 0 var(--accent); transform: none; }
+.pad button[aria-pressed="true"] .d { color: #d3c9b3; }
+.pad button[aria-pressed="true"] .bars i { border-color: var(--paper); }
+.pad button[aria-pressed="true"] .bars i.on { background: var(--accent); border-color: var(--accent); }
+.modecmd { margin: 34px 0 0; font-size: 18px; color: var(--ink2); }
 
-.important { border: 2px solid var(--ink); padding: 16px 20px 6px; margin: 26px 0; position: relative; background: var(--paper); }
-.important::before { content: "Important"; position: absolute; top: -12px; left: 14px; background: var(--ink); color: var(--paper); font: 700 14px/1 var(--cond); letter-spacing: .16em; text-transform: uppercase; padding: 5px 9px; }
-.important.tip::before { content: "Tip"; background: var(--accent); }
+/* awake strip */
+.awake { margin-top: 70px; display: grid; grid-template-columns: auto 1fr; gap: 34px; align-items: center; background: var(--card); border: 2px solid var(--ink); padding: 34px 36px; }
+.awake .moon { width: 100px; height: 100px; image-rendering: pixelated; border: 2px solid var(--ink); }
+.awake h3 { font: 700 32px/1.05 var(--cond); text-transform: uppercase; margin: 0 0 8px; }
+.awake p { margin: 0; color: var(--ink2); font-size: 18px; }
 
-/* install */
-.tabs { display: flex; gap: 0; margin-top: 4px; }
-.tabs button { font: 700 15px/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; background: none; border: 2px solid var(--ink); border-bottom: none; padding: 9px 14px 8px; cursor: pointer; color: var(--ink2); margin-right: -2px; }
-.tabs button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
-.cmd { display: flex; align-items: stretch; border: 2px solid var(--ink); background: #fbf7ec; }
-.cmd code { flex: 1; background: none; padding: 14px 16px; font-size: 15.5px; overflow-x: auto; white-space: nowrap; }
-.cmd code::before { content: "$ "; color: var(--faint); }
-.cmd.win code::before { content: "PS> "; }
-.cmd button, .btn { font: 700 14px/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; background: var(--ink); color: var(--paper); border: none; padding: 0 18px; cursor: pointer; min-width: 84px; }
-.cmd button.done { background: var(--accent); }
-.where { font-size: 15.5px; color: var(--ink2); margin: 8px 0 0; }
-.cover .cmd code { font-size: 14.5px; }
-
-/* group diagram */
-.diagram { margin: 10px 0 8px; }
-.diagram svg { width: 100%; height: auto; display: block; }
-.pin { display: flex; gap: 10px; margin: 6px 0 4px; }
-.pin canvas { width: 54px; height: 78px; image-rendering: pixelated; border: 2px solid var(--ink); background: #fbf7ec; }
-
-/* modes */
-.pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 6px 0 18px; }
-.pad button { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; text-align: left; background: #fbf7ec; border: 2px solid var(--ink); padding: 12px 12px 10px; cursor: pointer; color: var(--ink); font: inherit; position: relative; }
-.pad button .k { display: inline-block; width: 26px; height: 26px; border: 2px solid var(--ink); border-radius: 50%; font: 700 15px/22px var(--cond); text-align: center; margin-bottom: 8px; }
-.pad button .t { display: block; font: 700 19px/1.1 var(--cond); letter-spacing: .06em; text-transform: uppercase; }
-.pad button .d { display: block; font: 13.5px/1.35 var(--serif); color: var(--ink2); margin-top: 4px; }
-.pad button[aria-pressed="true"] { background: var(--ink); color: var(--paper); box-shadow: 4px 4px 0 var(--accent); }
-.pad button[aria-pressed="true"] .k { border-color: var(--paper); background: var(--accent); }
-.pad button[aria-pressed="true"] .d { color: #d8cfba; }
-.spec { border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); margin: 0 0 18px; }
-.spec .row { display: grid; grid-template-columns: 150px 1fr; gap: 16px; padding: 9px 0; border-bottom: 1px solid #c9bea4; align-items: center; }
-.spec .row:last-child { border-bottom: none; }
-.spec dt { font: 700 14px/1.2 var(--cond); letter-spacing: .12em; text-transform: uppercase; }
-.spec dd { margin: 0; font-size: 16.5px; }
-.bar { display: flex; gap: 3px; }
-.bar i { width: 14px; height: 16px; border: 1.5px solid var(--ink); }
-.bar i.on { background: var(--ink); }
-.bar i.hot { background: var(--accent); }
-
-/* calculator */
-.calc { border: 2px solid var(--ink); background: #fbf7ec; display: grid; grid-template-columns: 1fr 1.15fr; }
-.calc .in { padding: 18px 20px; border-right: 2px solid var(--ink); }
-.calc .out { padding: 18px 20px; }
-.calc label { display: block; font: 700 13.5px/1.2 var(--cond); letter-spacing: .12em; text-transform: uppercase; margin: 0 0 5px; }
-.calc .f { margin-bottom: 14px; }
-.calc select, .calc input { width: 100%; font: 500 16px/1.2 var(--mono); color: var(--ink); background: var(--paper); border: 1.5px solid var(--ink); border-radius: 0; padding: 9px 10px; appearance: none; -webkit-appearance: none; }
-.calc select { background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%); background-position: calc(100% - 17px) 55%, calc(100% - 11px) 55%; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 30px; }
-.calc .two { display: grid; grid-template-columns: 1fr 110px; gap: 10px; }
-.calc .hint { font: 13.5px/1.4 var(--serif); color: var(--ink2); margin-top: 5px; }
-.calc table { width: 100%; border-collapse: collapse; font-size: 16px; }
-.calc th { text-align: left; font: 700 13.5px/1.2 var(--cond); letter-spacing: .1em; text-transform: uppercase; padding: 8px 0; border-bottom: 1px solid #c9bea4; font-weight: 600; }
-.calc td { text-align: right; font: 500 16px/1.2 var(--mono); padding: 8px 0; border-bottom: 1px solid #c9bea4; }
-.calc tr.total th, .calc tr.total td { border-bottom: none; border-top: 2px solid var(--ink); font-weight: 700; padding-top: 11px; }
-.verdict { margin: 14px 0 0; padding: 12px 14px; border: 2px solid var(--ink); font-size: 16px; line-height: 1.45; }
+/* ── calculator ── */
+.calc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); border: 2px solid var(--ink); background: var(--card); }
+.calc .in { padding: 34px 32px; border-right: 2px solid var(--ink); display: grid; gap: 20px; align-content: start; }
+.calc label { display: block; font: 700 14px/1.2 var(--cond); letter-spacing: .14em; text-transform: uppercase; margin-bottom: 7px; }
+.calc select, .calc input { width: 100%; font: 500 17px/1.2 var(--mono); color: var(--ink); background: var(--paper); border: 1.5px solid var(--ink); border-radius: 0; padding: 12px; appearance: none; -webkit-appearance: none; }
+.calc select { background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%); background-position: calc(100% - 18px) 55%, calc(100% - 12px) 55%; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 34px; }
+.calc .two { display: grid; grid-template-columns: 1fr 120px; gap: 12px; }
+.calc .out { padding: 34px 32px; display: flex; flex-direction: column; }
+.ticker { background: var(--ink); color: var(--paper); padding: 20px 22px 18px; margin-bottom: 22px; box-shadow: 5px 5px 0 var(--accent); }
+.ticker .tl { display: block; font: 700 13px/1.2 var(--cond); letter-spacing: .16em; text-transform: uppercase; color: #a79f8d; margin-bottom: 8px; }
+.ticker b { font: 600 clamp(26px, 3.6vw, 40px)/1 var(--mono); color: #ffb37a; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.ticker .unit { font: 700 20px/1 var(--cond); letter-spacing: .1em; margin-left: 10px; color: var(--accent); }
+.ticker .tsub { font: 14px/1.3 var(--mono); color: #cfc6b2; margin-top: 8px; }
+.rates { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 24px; }
+.rates div + div { border-left: 1px solid var(--line); padding-left: 16px; }
+.rates b { display: block; font: 600 17px/1.2 var(--mono); }
+.rates span { font: 700 12.5px/1.3 var(--cond); letter-spacing: .14em; text-transform: uppercase; color: var(--ink2); }
+.nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border-bottom: 2px solid var(--ink); padding-bottom: 26px; }
+.nums div + div { border-left: 1px solid var(--line); padding-left: 18px; }
+.nums b { display: block; font: 700 clamp(28px, 3.4vw, 40px)/1 var(--cond); }
+.nums span { font: 700 13px/1.3 var(--cond); letter-spacing: .14em; text-transform: uppercase; color: var(--ink2); }
+.small { font: 14px/1.5 var(--mono); color: var(--ink2); margin: 18px 0 0; }
+.verdict { margin: 22px 0 0; padding: 18px 20px; font-size: 18px; line-height: 1.45; border: 2px solid var(--ink); }
 .verdict.loss { background: var(--ink); color: var(--paper); }
-.verdict.gain { box-shadow: 4px 4px 0 var(--accent); }
-.status { font: 13px/1.4 var(--mono); color: var(--ink2); margin-top: 10px; }
-.status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); margin-right: 6px; vertical-align: 1px; }
+.verdict.gain { box-shadow: 5px 5px 0 var(--accent); }
+.status { font: 13px/1.4 var(--mono); color: var(--ink2); margin: auto 0 0; padding-top: 18px; }
+.status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #a79f8d; margin-right: 6px; vertical-align: 1px; }
 .status.live .dot { background: #2f8a3c; }
 
-/* figures */
-figure { margin: 0 0 30px; }
-figure img { width: 100%; height: auto; display: block; border: 2px solid var(--ink); }
-.figs { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 26px; align-items: start; }
+/* ── screenshots ── */
+.shots { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 30px; align-items: start; }
+.shots img { width: 100%; height: auto; display: block; border: 2px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); }
+.shots figure { margin: 0; }
+.shots figcaption { font: italic 16px/1.4 var(--serif); color: var(--ink2); margin-top: 16px; }
 
-/* troubleshooting / commands */
-table.manual { width: 100%; border-collapse: collapse; font-size: 16.5px; margin: 0 0 10px; }
-table.manual th { text-align: left; font: 700 14px/1.2 var(--cond); letter-spacing: .14em; text-transform: uppercase; border-bottom: 2px solid var(--ink); padding: 0 12px 8px 0; }
-table.manual td { vertical-align: top; border-bottom: 1px solid #c9bea4; padding: 11px 14px 11px 0; }
-table.manual td:first-child { width: 38%; font-weight: 600; }
-table.cmds td:first-child { width: 34%; font-weight: 400; white-space: nowrap; }
-table.cmds td:first-child code { background: none; padding: 0; font-size: 15px; font-weight: 600; }
+/* ── help ── */
+.faq { border-top: 2px solid var(--ink); }
+.faq details { border-bottom: 1px solid var(--line); }
+.faq summary { cursor: pointer; list-style: none; padding: 22px 44px 22px 0; font: 600 21px/1.3 var(--serif); position: relative; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; position: absolute; right: 6px; top: 16px; font: 500 32px/1 var(--mono); color: var(--accent); }
+.faq details[open] summary::after { content: "−"; }
+.faq .a { padding: 0 0 24px; color: var(--ink2); font-size: 18px; max-width: 42em; }
+.faq .a p { margin: 0 0 .7em; }
 
-/* back cover */
-.back { background: var(--ink); color: var(--paper); padding: 48px 0 60px; margin-top: 10px; }
-.back .wrap { display: grid; grid-template-columns: 1.3fr 1fr; gap: 40px; }
-.back h4 { font: 700 15px/1.2 var(--cond); letter-spacing: .16em; text-transform: uppercase; margin: 0 0 10px; color: var(--accent); }
-.back p, .back li { font-size: 15px; line-height: 1.55; color: #d8cfba; }
-.back ul { padding-left: 1.1em; margin: 0; }
-.back .mark { font: 400 34px/1 var(--pixel); color: var(--paper); margin-bottom: 14px; }
-.back a { color: var(--paper); }
+/* ── final CTA + footer ── */
+.cta { text-align: center; }
+.cta .install { max-width: 680px; margin: 0 auto; text-align: left; }
+.cta h2 { margin-bottom: 36px; }
+footer { background: var(--ink); color: #cfc6b2; padding: 46px 0; font-size: 15px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 18px 40px; justify-content: space-between; align-items: center; }
+footer .m { font: 400 24px/1 var(--pixel); color: var(--paper); }
+footer a { color: var(--paper); }
+footer p { margin: 0; max-width: 46em; }
 
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-
-@media (max-width: 860px) {
-  body { font-size: 17.5px; }
-  .wrap { padding: 0 18px; }
-  .spread { grid-template-columns: minmax(0, 1fr); }
-  .margin { order: 2; }
-  .margin .note { margin-bottom: 14px; }
-  .pad { grid-template-columns: 1fr 1fr; }
-  .calc { grid-template-columns: 1fr; }
+@media (max-width: 900px) {
+  body { font-size: 18px; }
+  .wrap { padding: 0 20px; }
+  section { padding: 76px 0; }
+  .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 44px; }
+  .steps { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .pad { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .calc { grid-template-columns: minmax(0, 1fr); }
   .calc .in { border-right: none; border-bottom: 2px solid var(--ink); }
-  .figs { grid-template-columns: minmax(0, 1fr); }
-  .figs figure:last-child { max-width: 260px; }
-  .back .wrap { grid-template-columns: 1fr; }
-  .cover-foot { grid-template-columns: 1fr; }
-  table.manual td:first-child { width: 42%; }
+  .shots { grid-template-columns: minmax(0, 1fr); }
+  .shots figure + figure { max-width: 320px; }
+  .awake { grid-template-columns: minmax(0, 1fr); padding: 26px 24px; gap: 16px; }
+  .bar { display: none; }
 }
 @media (max-width: 520px) {
-  .cover { padding-top: 20px; }
-  .cover-box { padding: 16px 16px 20px; box-shadow: 5px 5px 0 var(--ink); }
-  .cover-top span:last-child { display: none; }
-  .spec .row { grid-template-columns: 1fr; gap: 4px; }
-  .runhead span:first-child { display: none; }
-  .runhead { justify-content: flex-end; }
-  table.manual, table.manual tbody, table.manual tr, table.manual td { display: block; width: 100% !important; }
-  table.manual thead { display: none; }
-  table.manual td { border-bottom: none; padding: 0 0 4px; }
-  table.manual tr { border-bottom: 1px solid #c9bea4; padding: 10px 0; }
-  table.cmds td:first-child { white-space: normal; }
-  .toc li { font-size: 19px; }
-  .cmd { flex-direction: column; }
-  .cmd button { padding: 10px; }
-  .pin canvas { width: 46px; height: 66px; }
+  .hero { padding-top: 16px; }
+  .cmd code { font-size: 14px; padding: 16px 14px; }
+  .pad button { padding: 18px 16px; }
+  .pad .t { font-size: 21px; }
+  .nums div + div, .rates div + div { padding-left: 10px; }
+  .rates b { font-size: 14px; }
+  .ticker b { font-size: 24px; }
+  .calc .in, .calc .out { padding: 24px 20px; }
+  .sub { font-size: 19px; margin-bottom: 34px; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-@media print { body::before { display: none; } .cover-box { box-shadow: none; } .sound { display: none; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .pad button { transition: none; } }
 </style>
 </head>
 <body>
 
-<!-- ═══ COVER ═══════════════════════════════════════════════════════════ -->
-<header class="cover">
-  <div class="wrap">
-    <div class="cover-box">
-      <div class="cover-top"><span>Instruction Booklet</span><span id="vol">Version 3.3</span></div>
-      <h1 class="logo">MON<span>MINE</span></h1>
-      <p class="subtitle">All your PCs. One Monero wallet.</p>
-      <figure style="margin:0">
-        <div class="screen"><canvas id="scene" width="192" height="108" role="img" aria-label="Animated pixel scene: little miners walk in, one per computer, and dig at a giant potato. Coins fly into a counter."></canvas></div>
-        <figcaption><b>Fig. 1</b> — Every PC you add walks in and starts digging. The coin counter is a demo, not real money.</figcaption>
-      </figure>
-      <div class="cover-foot">
-        <div class="platforms">For Mac · Windows · Linux
-          <small>Free and open source. Runs on computers you own.</small></div>
-        <button class="sound" id="sound" aria-pressed="false" type="button">Sound: off</button>
+<div class="wrap bar">
+  <a class="mark" href="#">MON<span>MINE</span></a>
+  <nav><a href="#how">How it works</a><a href="#modes">Modes</a><a href="#cost">Cost</a><a href="#help">Help</a></nav>
+</div>
+
+<!-- ═══ HERO: the command, right away ═════════════════════════════════ -->
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <h1>MON<span>MINE</span></h1>
+      <p class="tag">All your PCs. One Monero wallet.</p>
+      <p class="tag2">Install on every computer you own. They mine together.</p>
+      <div class="install" id="get">
+        <div class="tabs" role="tablist" aria-label="Your computer">
+          <button id="t-unix" role="tab" aria-selected="true" aria-controls="p-unix" type="button">Mac / Linux</button>
+          <button id="t-win" role="tab" aria-selected="false" aria-controls="p-win" type="button">Windows</button>
+        </div>
+        <div id="p-unix" role="tabpanel" aria-labelledby="t-unix">
+          <div class="cmd"><code id="c-unix">curl -fsSL https://monmine.vercel.app/install.sh | bash</code><button class="copy" data-copy="c-unix" type="button">Copy command</button></div>
+          <p class="how">Open <b>Terminal</b>, paste, press <b>Enter</b>.</p>
+        </div>
+        <div id="p-win" role="tabpanel" aria-labelledby="t-win" hidden>
+          <div class="cmd win"><code id="c-win">irm https://monmine.vercel.app/install.ps1 | iex</code><button class="copy" data-copy="c-win" type="button">Copy command</button></div>
+          <p class="how">Right-click <b>Start</b> → <b>Terminal (Admin)</b>, paste, press <b>Enter</b>.</p>
+        </div>
       </div>
+      <p class="then">Free and open source · Mac, Windows, Linux</p>
+    </div>
+    <div>
+      <div class="screen"><canvas id="scene" width="192" height="108" role="img" aria-label="Pixel animation: a miner walks in for every PC and digs at a giant potato; coins fly into a counter."></canvas></div>
+      <div class="screen-foot"><span>Every PC you add joins the dig. (Demo coins.)</span><button class="sound" id="sound" aria-pressed="false" type="button">Sound off</button></div>
     </div>
   </div>
 </header>
 
 <main>
-<!-- ═══ CONTENTS ═══════════════════════════════════════════════════════ -->
-<section class="page" id="contents">
+<!-- ═══ HOW IT WORKS ══════════════════════════════════════════════════ -->
+<section id="how">
   <div class="wrap">
-    <div class="runhead"><span>MONMINE · Instruction Booklet</span><span>Contents</span></div>
-    <div class="spread">
-      <aside class="margin">
-        <div class="note"><b>Quick start</b>Already know what this is? Go straight to <a href="#install">Installing</a>. One command per PC, then a PIN.</div>
-      </aside>
-      <div class="body">
-        <h2>Contents</h2>
-        <ol class="toc">
-          <li><a href="#start"><span class="n">1</span>Before you start<span class="dots"></span><span class="pg">2</span></a></li>
-          <li><a href="#install"><span class="n">2</span>Installing<span class="dots"></span><span class="pg">3</span></a></li>
-          <li><a href="#group"><span class="n">3</span>Starting a group &amp; joining<span class="dots"></span><span class="pg">4</span></a></li>
-          <li><a href="#modes"><span class="n">4</span>Mining modes<span class="dots"></span><span class="pg">5</span></a></li>
-          <li><a href="#power"><span class="n">5</span>Electricity &amp; cost<span class="dots"></span><span class="pg">6</span></a></li>
-          <li><a href="#screens"><span class="n">6</span>The dashboard<span class="dots"></span><span class="pg">7</span></a></li>
-          <li><a href="#paid"><span class="n">7</span>Getting paid<span class="dots"></span><span class="pg">8</span></a></li>
-          <li><a href="#trouble"><span class="n">8</span>Troubleshooting<span class="dots"></span><span class="pg">9</span></a></li>
-          <li><a href="#commands"><span class="n">9</span>Commands<span class="dots"></span><span class="pg">10</span></a></li>
-        </ol>
-      </div>
+    <p class="kicker">How it works</p>
+    <h2>Three steps</h2>
+    <p class="sub">About two minutes per computer.</p>
+    <div class="steps">
+      <div class="step"><div class="n">1</div><h3>Install</h3><p>Run the command above on your first PC. Paste your Monero wallet address.</p></div>
+      <div class="step"><div class="n">2</div><h3>Get a PIN</h3><p>That PC becomes the hub and shows a PIN.</p><div class="pin" id="pin" aria-label="Example PIN 4827"></div></div>
+      <div class="step"><div class="n">3</div><h3>Add PCs</h3><p>Install on your other PCs and type the PIN. Done — they mine by themselves, even after a restart.</p></div>
     </div>
-    <div class="folio">1</div>
   </div>
 </section>
 
-<!-- ═══ 1 BEFORE YOU START ═════════════════════════════════════════════ -->
-<section class="page" id="start">
+<!-- ═══ MODES ══════════════════════════════════════════════════════════ -->
+<section id="modes">
   <div class="wrap">
-    <div class="runhead"><span>MONMINE · Instruction Booklet</span><span>Before you start</span></div>
-    <div class="spread">
-      <aside class="margin">
-        <div class="note"><b>What's Monero?</b>A cryptocurrency (XMR) that ordinary computer processors can still mine. No graphics card needed.</div>
-        <div class="note"><b>The miner</b>MONMINE runs <a href="https://xmrig.com">XMRig</a>, the standard open-source Monero miner, and looks after it for you.</div>
-      </aside>
-      <div class="body">
-        <h2><span class="no">1</span>Before you start</h2>
-        <p class="lede">MONMINE turns the computers you already own into one small mining team.</p>
-        <p>You install it on each computer. The first one becomes the <em>hub</em>; the others join it by typing a four-digit PIN. From then on every computer mines into the same Monero wallet, starts by itself when it boots, and updates itself. You watch the whole group from one dashboard, in the terminal or on your phone.</p>
-        <h3>You will need</h3>
-        <ul class="plain">
-          <li>A <b>Monero wallet address</b> (it starts with a 4). The setup explains how to get one in a few minutes, for example with Cake Wallet on your phone.</li>
-          <li>Computers on the <b>same home network</b> (same Wi-Fi or router). Mac, Windows 10/11 or Linux.</li>
-          <li>About two minutes per computer.</li>
-        </ul>
-        <div class="important">
-          <p><b>Only install MONMINE on computers you own,</b> or where the owner has said yes. Mining uses the processor and electricity of the machine it runs on.</p>
-          <p><b>Expect small amounts.</b> A home computer earns cents a day, and electricity can cost more than that. Section 5 works out the numbers for your PC before you start.</p>
-        </div>
-      </div>
+    <p class="kicker">Modes</p>
+    <h2>Pick how hard they work</h2>
+    <p class="sub">Tap one — the miners up top follow along.</p>
+    <div class="pad" role="group" aria-label="Mining mode">
+      <button type="button" data-mode="full" aria-pressed="true"><span class="bars"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><span class="t">Full speed</span><span class="d">For PCs that only mine</span></button>
+      <button type="button" data-mode="balanced" aria-pressed="false"><span class="bars"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><span class="t">Balanced</span><span class="d">Mine and still use the PC</span></button>
+      <button type="button" data-mode="eco" aria-pressed="false"><span class="bars"><i class="on"></i><i class="on"></i><i></i><i></i></span><span class="t">Eco</span><span class="d">Cool, quiet, less power</span></button>
+      <button type="button" data-mode="night" aria-pressed="false"><span class="bars"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><span class="t">Night</span><span class="d">Eco by day, full at night</span></button>
     </div>
-    <div class="folio">2</div>
+    <p class="modecmd">Change it anytime: <code>monmine mode eco</code> — or from your phone.</p>
+    <div class="awake">
+      <canvas class="moon" id="moon" width="22" height="22" aria-hidden="true"></canvas>
+      <div><h3>Never miss a minute</h3><p>Set <b>Stay awake → Until switched off</b> and a PC never sleeps — not even a laptop with the lid closed. <code>monmine awake always</code></p></div>
+    </div>
   </div>
 </section>
 
-<!-- ═══ 2 INSTALLING ═══════════════════════════════════════════════════ -->
-<section class="page" id="install">
+<!-- ═══ COST ═══════════════════════════════════════════════════════════ -->
+<section id="cost">
   <div class="wrap">
-    <div class="runhead"><span>MONMINE · Instruction Booklet</span><span>Installing</span></div>
-    <div class="spread">
-      <aside class="margin">
-        <div class="note"><b>Already installed?</b>Running the same command again updates MONMINE and keeps your settings.</div>
-        <div class="note"><b>Afterwards</b>Type <code>monmine</code> in any terminal. It checks for updates first, then opens the menu.</div>
-      </aside>
-      <div class="body">
-        <h2><span class="no">2</span>Installing</h2>
-        <p class="lede">One command on each computer. Copy it, paste it, press Enter.</p>
-        <div class="tabs" role="tablist" aria-label="Operating system">
-          <button id="t-unix" role="tab" aria-selected="true" aria-controls="p-unix" type="button">Mac &amp; Linux</button>
-          <button id="t-win" role="tab" aria-selected="false" aria-controls="p-win" type="button">Windows</button>
+    <p class="kicker">Electricity</p>
+    <h2>Is it worth it?</h2>
+    <p class="sub">Pick your PC and your electricity price.</p>
+    <div class="calc">
+      <div class="in">
+        <div><label for="k-pc">Computer</label><select id="k-pc"></select></div>
+        <div><label for="k-mode">Mode</label>
+          <select id="k-mode"><option value="full">Full speed</option><option value="balanced">Balanced</option><option value="eco">Eco</option><option value="night">Night</option></select></div>
+        <div class="two">
+          <div><label for="k-price">Price per kWh</label><input id="k-price" type="number" min="0" step="0.01" inputmode="decimal"></div>
+          <div><label for="k-cur">Currency</label>
+            <select id="k-cur"><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option><option>CAD</option><option>AUD</option><option>JPY</option><option>BRL</option></select></div>
         </div>
-        <div id="p-unix" role="tabpanel" aria-labelledby="t-unix">
-          <div class="cmd"><code id="c-unix">curl -fsSL https://monmine.vercel.app/install.sh | bash</code><button data-copy="c-unix" type="button">Copy</button></div>
-          <p class="where">Open <b>Terminal</b> (Mac: press <kbd>⌘</kbd> <kbd>Space</kbd>, type “Terminal”). It may ask for your password once, to install the background service.</p>
+        <div><label for="k-n">How many PCs like this</label><input id="k-n" type="number" min="1" max="99" step="1" value="1" inputmode="numeric"></div>
+      </div>
+      <div class="out">
+        <div class="ticker" aria-live="off">
+          <span class="tl">Mined while you're on this page</span>
+          <b id="tick-xmr">0.000000000000</b><span class="unit">XMR</span>
+          <div class="tsub" id="tick-sub">≈ 0</div>
         </div>
-        <div id="p-win" role="tabpanel" aria-labelledby="t-win" hidden>
-          <div class="cmd win"><code id="c-win">irm https://monmine.vercel.app/install.ps1 | iex</code><button data-copy="c-win" type="button">Copy</button></div>
-          <p class="where">Right-click <b>Start</b> → <b>Terminal (Admin)</b> or <b>Windows PowerShell (Admin)</b>, then paste.</p>
+        <div class="rates">
+          <div><b id="r-day">–</b><span>XMR / day</span></div>
+          <div><b id="r-month">–</b><span>XMR / month</span></div>
+          <div><b id="r-year">–</b><span>XMR / year</span></div>
         </div>
-        <div class="important tip">
-          <p><b>Windows Security may call the miner a “Trojan”.</b> It says this about every Monero miner, including XMRig. If you installed it yourself, allow it once: see <a href="#trouble">Troubleshooting</a>. MONMINE never changes your antivirus settings itself.</p>
+        <div class="nums">
+          <div><b id="o-earn">–</b><span>Earns / month</span></div>
+          <div><b id="o-cost">–</b><span>Electricity / month</span></div>
+          <div><b id="o-month">–</b><span>You keep</span></div>
         </div>
+        <p class="small" id="o-small"></p>
+        <p class="verdict" id="verdict">Working it out…</p>
+        <p class="status" id="k-status"><span class="dot"></span>Loading live prices…</p>
       </div>
     </div>
-    <div class="folio">3</div>
   </div>
 </section>
 
-<!-- ═══ 3 GROUP ════════════════════════════════════════════════════════ -->
-<section class="page" id="group">
+<!-- ═══ SCREENSHOTS ════════════════════════════════════════════════════ -->
+<section id="see">
   <div class="wrap">
-    <div class="runhead"><span>MONMINE · Instruction Booklet</span><span>Starting a group &amp; joining</span></div>
-    <div class="spread">
-      <aside class="margin">
-        <div class="note"><b>Lost the PIN?</b>Run <code>monmine code</code> on the hub, or press <kbd>A</kbd> (Add another PC) in its menu.</div>
-        <div class="note"><b>Hub switched off?</b>The other PCs keep mining with the last settings and find the hub again when it's back.</div>
-      </aside>
-      <div class="body">
-        <h2><span class="no">3</span>Starting a group</h2>
-        <p class="lede">The first computer is the hub. Every other computer joins it with the PIN.</p>
-        <div class="diagram">
-          <svg viewBox="0 0 700 250" role="img" aria-label="Diagram: the hub computer in the middle, connected to three other computers that joined with the PIN.">
-            <g fill="none" stroke="#1d1b17" stroke-width="2">
-              <path d="M350 96 L120 170" stroke-dasharray="6 5"/><path d="M350 96 L350 170" stroke-dasharray="6 5"/><path d="M350 96 L580 170" stroke-dasharray="6 5"/>
-            </g>
-            <g id="pc" stroke="#1d1b17" stroke-width="2.5" fill="#fbf7ec">
-              <rect x="305" y="20" width="90" height="64"/><rect x="315" y="30" width="70" height="44" fill="#1d1b17"/>
-              <path d="M335 84 v10 h30 v-10 M320 98 h60" fill="none"/>
-            </g>
-            <rect x="327" y="40" width="46" height="5" fill="#e8641c"/><rect x="327" y="51" width="30" height="5" fill="#f2ead7"/><rect x="327" y="62" width="38" height="5" fill="#f2ead7"/>
-            <g stroke="#1d1b17" stroke-width="2.5" fill="#fbf7ec">
-              <rect x="80" y="170" width="80" height="54"/><rect x="88" y="178" width="64" height="38" fill="#1d1b17"/>
-              <rect x="310" y="170" width="80" height="54"/><rect x="318" y="178" width="64" height="38" fill="#1d1b17"/>
-              <rect x="540" y="176" width="80" height="44"/><rect x="548" y="182" width="64" height="32" fill="#1d1b17"/><path d="M528 222 h104 l-8 8 h-88 z"/>
-            </g>
-            <g font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700" font-size="17" letter-spacing="2" fill="#1d1b17" text-anchor="middle">
-              <text x="455" y="48">HUB</text><text x="455" y="68" font-weight="500" font-size="15" letter-spacing="1">(your Mac)</text>
-              <text x="120" y="246">MAC MINI</text><text x="350" y="246">MAC MINI 2</text><text x="580" y="246">HP LAPTOP</text>
-            </g>
-            <g font-family="IBM Plex Mono, monospace" font-size="14" fill="#4a453c" text-anchor="middle">
-              <text x="212" y="124" transform="rotate(-18 212 124)">PIN 4827</text><text x="378" y="138">PIN 4827</text><text x="490" y="124" transform="rotate(18 490 124)">PIN 4827</text>
-            </g>
-          </svg>
-          <p class="caption"><b>Fig. 2</b> — One hub, any number of PCs. They find each other on your network by themselves.</p>
-        </div>
-        <ol class="steps">
-          <li><b>On the first computer,</b> run <code>monmine</code> and choose <b>Start a new mining group</b>. Paste your wallet address. MONMINE shows a PIN like this:
-            <div class="pin" id="pin" aria-label="Example PIN 4 8 2 7"></div>
-          </li>
-          <li><b>On every other computer,</b> run <code>monmine</code>, pick the group it finds on your network and type the PIN. That's all: it picks up the wallet and settings from the hub.</li>
-          <li><b>Done.</b> Each PC mines in the background from now on, also after a restart. Close the terminal whenever you like.</li>
-        </ol>
-      </div>
+    <p class="kicker">Dashboard</p>
+    <h2>Watch them dig</h2>
+    <p class="sub">In the terminal, or on your phone.</p>
+    <div class="shots">
+      <figure><img src="img/terminal-dashboard.png" alt="Terminal dashboard: miners dig at a potato; hashrate, power, cost and earnings per day; a table of PCs." width="2006" height="986" loading="lazy"><figcaption>Type <code>monmine</code> → Dashboard</figcaption></figure>
+      <figure><img src="img/web-dashboard.png" alt="Web dashboard on the hub with every PC, its mode and stay-awake setting." width="2600" height="2768" loading="lazy"><figcaption>Open the hub's address on your phone</figcaption></figure>
     </div>
-    <div class="folio">4</div>
   </div>
 </section>
 
-<!-- ═══ 4 MODES ════════════════════════════════════════════════════════ -->
-<section class="page" id="modes">
+<!-- ═══ HELP ═══════════════════════════════════════════════════════════ -->
+<section id="help">
   <div class="wrap">
-    <div class="runhead"><span>MONMINE · Instruction Booklet</span><span>Mining modes</span></div>
-    <div class="spread">
-      <aside class="margin">
-        <div class="note"><b>Laptops</b>Start in Eco unless you choose otherwise, and pause on battery or when they get hot.</div>
-        <div class="note"><b>Try it</b>Pick a mode: the miners on the cover change how hard they dig.</div>
-        <div class="note"><b>No more sleeping</b><code>monmine awake always</code> keeps a PC mining until you switch it off.</div>
-      </aside>
-      <div class="body">
-        <h2><span class="no">4</span>Mining modes</h2>
-        <p class="lede">Choose how hard each computer works. Set one mode for the whole group, or a different one per PC.</p>
-        <div class="pad" role="group" aria-label="Mining mode">
-          <button type="button" data-mode="full" aria-pressed="true"><span class="k">A</span><span class="t">Full speed</span><span class="d">For PCs that only mine</span></button>
-          <button type="button" data-mode="balanced" aria-pressed="false"><span class="k">B</span><span class="t">Balanced</span><span class="d">Mine and still use the PC</span></button>
-          <button type="button" data-mode="eco" aria-pressed="false"><span class="k">X</span><span class="t">Eco / quiet</span><span class="d">Cool, quiet, less power</span></button>
-          <button type="button" data-mode="night" aria-pressed="false"><span class="k">Y</span><span class="t">Night</span><span class="d">Eco by day, full at night</span></button>
-        </div>
-        <dl class="spec" id="spec" aria-live="polite">
-          <div class="row"><dt>CPU used</dt><dd><div class="bar" id="s-bar"></div></dd></div>
-          <div class="row"><dt>Priority</dt><dd id="s-prio"></dd></div>
-          <div class="row"><dt>Fans &amp; heat</dt><dd id="s-heat"></dd></div>
-          <div class="row"><dt>Electricity</dt><dd id="s-power"></dd></div>
-          <div class="row"><dt>Good for</dt><dd id="s-good"></dd></div>
-        </dl>
-        <h3>How to change it</h3>
-        <ul class="plain">
-          <li>In the terminal: <code>monmine mode eco</code> (or <code>full</code>, <code>balanced</code>, <code>night</code>). Without a word, it asks whether to set all PCs or one.</li>
-          <li>In the menu: press <kbd>M</kbd>.</li>
-          <li>On your phone: the mode menu at the top of the web dashboard, or next to each PC.</li>
-        </ul>
-        <p>PCs switch within about 15 seconds. Night mode uses each PC's own clock: full speed from 22:00 to 08:00.</p>
-        <h3 id="awake">Stay awake: mine until it's switched off</h3>
-        <p>A sleeping PC doesn't mine. Choose, for all PCs or one, when a PC may sleep:</p>
-        <dl class="spec">
-          <div class="row"><dt>Until switched off</dt><dd>Never sleeps: not when idle, not with a laptop's lid closed, not on battery. It mines until you shut it down. (Laptops still rest below 15% battery.)</dd></div>
-          <div class="row"><dt>While plugged in</dt><dd>The standard setting. No sleep while charging; on battery the PC sleeps and rests as usual.</dd></div>
-          <div class="row"><dt>Normal sleep</dt><dd>Your PC sleeps as it always did, and mines while it's awake.</dd></div>
-        </dl>
-        <p>Set it with <code>monmine awake always</code> (or <code>plugged</code>, <code>off</code>), with <kbd>Z</kbd> in the menu, or in the web dashboard. Don't carry a laptop in a bag while it's set to <em>until switched off</em>: it stays on and gets hot.</p>
-      </div>
+    <p class="kicker">Help</p>
+    <h2>Questions</h2>
+    <p class="sub">Stuck? Type <code>monmine doctor</code> — it finds the problem and tells you the fix.</p>
+    <div class="faq">
+      <details><summary>I don't have a Monero wallet</summary><div class="a"><p>Install <b>Cake Wallet</b> (or the official Monero app) on your phone and create a wallet. Copy the address — it starts with a 4. The setup walks you through it.</p></div></details>
+      <details><summary>Windows Security says “Trojan”</summary><div class="a"><p>It says that about every Monero miner. If you installed MONMINE yourself: <b>Windows Security → Protection history</b> → the item → <b>Actions → Allow on device</b>. Then run <code>monmine</code> again.</p></div></details>
+      <details><summary>A PC can't find the group</summary><div class="a"><p>It must be on the same Wi-Fi as the hub. On a Mac, allow <b>Terminal</b> under <b>System Settings → Privacy &amp; Security → Local Network</b>.</p></div></details>
+      <details><summary>When do I get paid?</summary><div class="a"><p>Automatically: the pool sends Monero to your wallet once you reach 0.3 XMR (you can lower it to 0.1 XMR on supportxmr.com). With home PCs that takes a while — see the calculator.</p></div></details>
+      <details><summary>How do I update or remove it?</summary><div class="a"><p>It updates itself. To remove everything: <code>monmine remove</code></p></div></details>
     </div>
-    <div class="folio">5</div>
   </div>
 </section>
 
-<!-- ═══ 5 ELECTRICITY ══════════════════════════════════════════════════ -->
-<section class="page" id="power">
+<!-- ═══ CTA ═══════════════════════════════════════════════════════════ -->
+<section class="cta">
   <div class="wrap">
-    <div class="runhead"><span>MONMINE · Instruction Booklet</span><span>Electricity &amp; cost</span></div>
-    <div class="spread">
-      <aside class="margin">
-        <div class="note"><b>Measured or estimated</b>On Macs and Linux, MONMINE reads the real CPU power. On Windows it estimates from the processor model and threads, marked with ~.</div>
-        <div class="note"><b>Your price</b>It's on your electricity bill, as price per kWh (unit).</div>
-      </aside>
-      <div class="body">
-        <h2><span class="no">5</span>Electricity &amp; cost</h2>
-        <p class="lede">Mining turns electricity into Monero. Here's whether that pays off on your PC.</p>
-        <div class="calc">
-          <div class="in">
-            <div class="f"><label for="k-pc">Computer</label>
-              <select id="k-pc"></select>
-              <div class="hint" id="k-pchint"></div></div>
-            <div class="f"><label for="k-mode">Mode</label>
-              <select id="k-mode">
-                <option value="full">Full speed</option><option value="balanced">Balanced</option><option value="eco">Eco / quiet</option><option value="night">Night (10 h full, 14 h eco)</option>
-              </select></div>
-            <div class="f two">
-              <div><label for="k-price">Price per kWh</label><input id="k-price" type="number" min="0" step="0.01" inputmode="decimal"></div>
-              <div><label for="k-cur">Currency</label>
-                <select id="k-cur"><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option><option>CAD</option><option>AUD</option><option>JPY</option><option>BRL</option></select></div>
-            </div>
-            <div class="f" style="margin:0"><label for="k-n">How many of these PCs</label><input id="k-n" type="number" min="1" max="99" step="1" value="1" inputmode="numeric"></div>
-          </div>
-          <div class="out">
-            <table>
-              <tbody>
-                <tr><th scope="row">Power at the wall</th><td id="o-w">–</td></tr>
-                <tr><th scope="row">Energy per day</th><td id="o-kwh">–</td></tr>
-                <tr><th scope="row">Electricity per day</th><td id="o-cost">–</td></tr>
-                <tr><th scope="row">Monero per day</th><td id="o-xmr">–</td></tr>
-                <tr><th scope="row">Worth per day</th><td id="o-earn">–</td></tr>
-                <tr class="total"><th scope="row">Per month (30 days)</th><td id="o-month">–</td></tr>
-              </tbody>
-            </table>
-            <p class="verdict" id="verdict">Working it out…</p>
-            <p class="status" id="k-status"><span class="dot"></span>Fetching live network figures…</p>
-          </div>
-        </div>
-        <p class="caption"><b>Table 1</b> — Typical figures for each kind of PC. Your own hardware will differ; the dashboard shows the real numbers once you're mining. Pool fee of 0.6% included.</p>
-        <h3>In the app</h3>
-        <p>Run <code>monmine power</code> to see each PC's watts, energy and cost per day, and to set your price per kWh (menu <kbd>E</kbd>). The hub shares the price with the whole group, and the dashboard shows whether the group is in profit after electricity.</p>
-      </div>
+    <h2>Start mining</h2>
+    <div class="install">
+      <div class="cmd"><code id="c2-unix">curl -fsSL https://monmine.vercel.app/install.sh | bash</code><button class="copy" data-copy="c2-unix" type="button">Copy command</button></div>
+      <p class="how" style="padding-bottom:18px"><b>Mac / Linux</b> — in Terminal</p>
+      <div class="cmd win"><code id="c2-win">irm https://monmine.vercel.app/install.ps1 | iex</code><button class="copy" data-copy="c2-win" type="button">Copy command</button></div>
+      <p class="how"><b>Windows</b> — in Terminal (Admin)</p>
     </div>
-    <div class="folio">6</div>
-  </div>
-</section>
-
-<!-- ═══ 6 SCREENS ══════════════════════════════════════════════════════ -->
-<section class="page" id="screens">
-  <div class="wrap">
-    <div class="runhead"><span>MONMINE · Instruction Booklet</span><span>The dashboard</span></div>
-    <div class="spread">
-      <aside class="margin">
-        <div class="note"><b>Try it without mining</b><code>monmine demo</code> shows the dashboard with three pretend PCs.</div>
-        <div class="note"><b>On your phone</b>Open the hub's address (shown in its menu) on the same Wi-Fi and enter the PIN.</div>
-      </aside>
-      <div class="body" style="max-width:none">
-        <h2><span class="no">6</span>The dashboard</h2>
-        <p class="lede">See every PC, its speed, its power use, and what the group has earned.</p>
-        <figure>
-          <img src="img/terminal-dashboard.png" alt="The MONMINE terminal dashboard: three miners dig at a potato under a night sky; below are hashrate, power, cost and earnings per day, and a table of PCs with their mode." width="2006" height="986" loading="lazy">
-          <figcaption><b>Fig. 3</b> — The terminal dashboard (<code>monmine dashboard</code>). Each PC gets its own miner; the table shows its power and mode.</figcaption>
-        </figure>
-        <div class="figs">
-          <figure>
-            <img src="img/web-dashboard.png" alt="The web dashboard on the hub: group hashrate, PCs digging, earnings, power, electricity cost and a profit line, with a mode menu for each PC." width="2600" height="2768" loading="lazy">
-            <figcaption><b>Fig. 4</b> — The web dashboard. Change modes, sleep settings and the electricity price from here.</figcaption>
-          </figure>
-          <figure>
-            <img src="img/phone-wallet.png" alt="Setting up the Monero wallet on a phone." width="585" height="996" loading="lazy">
-            <figcaption><b>Fig. 5</b> — Your wallet on your phone, where the payouts arrive.</figcaption>
-          </figure>
-        </div>
-      </div>
-    </div>
-    <div class="folio">7</div>
-  </div>
-</section>
-
-<!-- ═══ 7 PAID ═════════════════════════════════════════════════════════ -->
-<section class="page" id="paid">
-  <div class="wrap">
-    <div class="runhead"><span>MONMINE · Instruction Booklet</span><span>Getting paid</span></div>
-    <div class="spread">
-      <aside class="margin">
-        <div class="note"><b>Check your balance</b>The dashboard shows the pool's pending balance. You can also enter your address on supportxmr.com.</div>
-      </aside>
-      <div class="body">
-        <h2><span class="no">7</span>Getting paid</h2>
-        <p class="lede">There's nothing to claim. The pool sends the Monero to your wallet by itself.</p>
-        <div class="diagram">
-          <svg viewBox="0 0 700 150" role="img" aria-label="Flow: your PCs send work to the mining pool; the pool pays out to your wallet.">
-            <g stroke="#1d1b17" stroke-width="2.5" fill="#fbf7ec">
-              <rect x="10" y="30" width="170" height="80"/><rect x="265" y="30" width="170" height="80"/><rect x="520" y="30" width="170" height="80" fill="#1d1b17"/>
-            </g>
-            <g stroke="#1d1b17" stroke-width="2.5" fill="none"><path d="M182 70 H258 M248 62 l10 8 -10 8"/><path d="M437 70 H513 M503 62 l10 8 -10 8"/></g>
-            <g font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700" font-size="22" letter-spacing="2" text-anchor="middle">
-              <text x="95" y="68" fill="#1d1b17">YOUR PCS</text><text x="350" y="68" fill="#1d1b17">MINING POOL</text><text x="605" y="68" fill="#f2ead7">YOUR WALLET</text>
-            </g>
-            <g font-family="Literata, Georgia, serif" font-style="italic" font-size="15" text-anchor="middle">
-              <text x="95" y="92" fill="#4a453c">all under one address</text><text x="350" y="92" fill="#4a453c">counts every PC's work</text><text x="605" y="92" fill="#e8641c">payout at 0.3 XMR</text>
-            </g>
-            <g font-family="IBM Plex Mono, monospace" font-size="13" fill="#4a453c" text-anchor="middle"><text x="220" y="135">shares</text><text x="475" y="135">payouts</text></g>
-          </svg>
-          <p class="caption"><b>Fig. 6</b> — How the Monero gets to you.</p>
-        </div>
-        <p>Your PCs mine together at a <b>pool</b> (SupportXMR by default), which adds up their work. When your balance there reaches the payout threshold, the pool sends it to your wallet automatically.</p>
-        <p>SupportXMR pays out at <b>0.3 XMR</b>. You can lower it to <b>0.1 XMR</b> on supportxmr.com: enter your wallet address, open the settings and change the threshold. With a few home PCs, even 0.1 XMR takes a long while — the calculator in section 5 gives you an idea how long.</p>
-      </div>
-    </div>
-    <div class="folio">8</div>
-  </div>
-</section>
-
-<!-- ═══ 8 TROUBLE ══════════════════════════════════════════════════════ -->
-<section class="page" id="trouble">
-  <div class="wrap">
-    <div class="runhead"><span>MONMINE · Instruction Booklet</span><span>Troubleshooting</span></div>
-    <div class="spread">
-      <aside class="margin">
-        <div class="note"><b>First, always</b>Run <code>monmine doctor</code>. It checks the PC, network, hub, firewall, pool and miner, and gives the fix for anything wrong.</div>
-      </aside>
-      <div class="body">
-        <h2><span class="no">8</span>Troubleshooting</h2>
-        <p class="lede">Something not right? Find it below.</p>
-        <table class="manual">
-          <thead><tr><th>If this happens</th><th>Do this</th></tr></thead>
-          <tbody>
-            <tr><td>A PC can't find the group</td><td>Make sure it's on the same Wi-Fi or router as the hub. Run <code>monmine doctor</code> on the hub to check its firewall. Still nothing? Choose <b>Join a group by address</b> in the menu.</td></tr>
-            <tr><td>Mac: “can't reach” or no group found</td><td>macOS asks whether Terminal may use the local network. Turn it on in <b>System Settings → Privacy &amp; Security → Local Network → Terminal</b>.</td></tr>
-            <tr><td>Windows Security says “Trojan” or the miner disappears</td><td>It flags every Monero miner. If you installed MONMINE yourself: open <b>Windows Security → Virus &amp; threat protection → Protection history</b>, choose the XMRig item, <b>Actions → Allow on device</b>. Then run <code>monmine</code> again. <code>monmine defender</code> opens the right page.</td></tr>
-            <tr><td>Mac: update fails with CERTIFICATE_VERIFY_FAILED</td><td>Run the install command from section 2 once more. Updates work by themselves after that.</td></tr>
-            <tr><td>Mining stops when the PC sleeps, or when I close my MacBook</td><td>Run <code>monmine awake always</code> on that PC (or choose <b>Until switched off</b> in the dashboard). It then mines until you shut it down, lid closed included.</td></tr>
-            <tr><td>A laptop hardly mines</td><td>Laptops start in Eco and pause on battery or when hot. If it's plugged in and stays cool, use <code>monmine mode full</code>.</td></tr>
-            <tr><td>“Can't reach the mining pool”</td><td>Schools, offices and public Wi-Fi often block mining. At home it works. Or pick another pool with <code>monmine wallet</code>.</td></tr>
-            <tr><td>No balance after an hour</td><td>Normal at first. The pool shows a balance once enough work is counted, and payouts take a while with CPUs. Check that the dashboard shows the PCs as digging.</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-    <div class="folio">9</div>
-  </div>
-</section>
-
-<!-- ═══ 9 COMMANDS ═════════════════════════════════════════════════════ -->
-<section class="page" id="commands">
-  <div class="wrap">
-    <div class="runhead"><span>MONMINE · Instruction Booklet</span><span>Commands</span></div>
-    <div class="spread">
-      <aside class="margin">
-        <div class="note"><b>No need to memorise</b>The menu (<code>monmine</code>) does all of this with single keys.</div>
-      </aside>
-      <div class="body">
-        <h2><span class="no">9</span>Commands</h2>
-        <p class="lede">For when you'd rather type.</p>
-        <table class="manual cmds">
-          <tbody>
-            <tr><td><code>monmine</code></td><td>Check for updates, then open the menu (the setup on the first run)</td></tr>
-            <tr><td><code>monmine doctor</code></td><td>Check everything and explain how to fix problems</td></tr>
-            <tr><td><code>monmine dashboard</code></td><td>Live dashboard; <code>status</code> for a one-off look</td></tr>
-            <tr><td><code>monmine mode eco</code></td><td>Set the mining mode: <code>full</code>, <code>balanced</code>, <code>eco</code> or <code>night</code></td></tr>
-            <tr><td><code>monmine power</code></td><td>Electricity use and cost; set your price per kWh</td></tr>
-            <tr><td><code>monmine awake always</code></td><td>Mine until the PC is switched off; <code>plugged</code> or <code>off</code> to allow sleep</td></tr>
-            <tr><td><code>monmine group stop</code></td><td>Stop (or <code>start</code>) mining on every PC</td></tr>
-            <tr><td><code>monmine code</code></td><td>Show the group PIN and how to join</td></tr>
-            <tr><td><code>monmine wallet</code></td><td>Change the group's wallet or pool (on the hub)</td></tr>
-            <tr><td><code>monmine update</code></td><td>Update now (it also happens by itself)</td></tr>
-            <tr><td><code>monmine demo</code></td><td>Show the dashboard with pretend PCs</td></tr>
-            <tr><td><code>monmine remove</code></td><td>Delete MONMINE completely from this PC: service, settings, miner, everything</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-    <div class="folio">10</div>
   </div>
 </section>
 </main>
 
-<!-- ═══ BACK COVER ═════════════════════════════════════════════════════ -->
-<footer class="back">
+<footer>
   <div class="wrap">
-    <div>
-      <div class="mark">MONMINE</div>
-      <p>Open source on <a href="https://github.com/ArhaanDev24/MONMINE">GitHub</a>. Current version <span id="ver">3.3</span><span id="vdate"></span>.</p>
-      <p>Mining uses your processor and electricity. Only run MONMINE on computers you own or are allowed to use. Earnings depend on the Monero network and price, and can be lower than your electricity cost. Cryptocurrency mining may be restricted where you live, at school or at work.</p>
-    </div>
-    <div>
-      <h4>Thanks</h4>
-      <ul>
-        <li>XMRig, the miner MONMINE runs</li>
-        <li>SupportXMR, the default pool, for network figures</li>
-        <li>CoinGecko, for the Monero price</li>
-      </ul>
-    </div>
+    <span class="m">MONMINE</span>
+    <p>Version <span id="ver">3.4</span> · <a href="https://github.com/ArhaanDev24/MONMINE">GitHub</a> · Only use computers you own. Mining uses electricity and may earn less than it costs.</p>
   </div>
 </footer>
 
@@ -637,6 +363,7 @@ const live = /^https?:$/.test(location.protocol) && !/^(localhost|127\.|0\.0\.0\
 const base = live ? location.origin : "https://monmine.vercel.app";
 $("c-unix").textContent = "curl -fsSL " + base + "/install.sh | bash";
 $("c-win").textContent = "irm " + base + "/install.ps1 | iex";
+$("c2-unix").textContent = $("c-unix").textContent; $("c2-win").textContent = $("c-win").textContent;
 const tabs = [["t-unix", "p-unix"], ["t-win", "p-win"]];
 function pick(id) { tabs.forEach(([t, p]) => { const on = t === id; $(t).setAttribute("aria-selected", on); $(p).hidden = !on; }); }
 tabs.forEach(([t]) => $(t).addEventListener("click", () => pick(t)));
@@ -646,14 +373,14 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   try { await navigator.clipboard.writeText(text); } catch (e) {
     const r = document.createRange(); r.selectNodeContents(el); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand("copy");
   }
-  b.textContent = "Copied"; b.classList.add("done"); beep(880, .06); beep(1320, .08, "square", .07);
-  setTimeout(() => { b.textContent = "Copy"; b.classList.remove("done"); }, 1600);
+  b.textContent = "Copied — now paste it"; b.classList.add("done"); beep(880, .06); beep(1320, .08, "square", .07);
+  setTimeout(() => { b.textContent = "Copy command"; b.classList.remove("done"); }, 1600);
 }));
 
 // ── 8-bit sound (off until you turn it on) ────────────────────────────────────
 let audio = null, soundOn = false;
 $("sound").addEventListener("click", () => {
-  soundOn = !soundOn; $("sound").textContent = "Sound: " + (soundOn ? "on" : "off"); $("sound").setAttribute("aria-pressed", soundOn);
+  soundOn = !soundOn; $("sound").textContent = "Sound " + (soundOn ? "on" : "off"); $("sound").setAttribute("aria-pressed", soundOn);
   if (soundOn && !audio) audio = new (window.AudioContext || window.webkitAudioContext)();
   if (soundOn) { beep(523, .08); beep(659, .08, "square", .09); beep(784, .12, "square", .18); }
 });
@@ -708,6 +435,14 @@ function coin(ctx, x, y, s = 1) { // Monero-orange coin with an "M"
   P.forEach((row, r) => { for (let c = 0; c < row.length; c++) { const k = row[c]; if (k !== ".") { ctx.fillStyle = C[k]; ctx.fillRect(x + c * s, y + r * s, s, s); } } });
 }
 
+// ── night-shift miner for "stay awake" ──
+(() => { const g = $("moon").getContext("2d");
+  g.fillStyle = "#07061a"; g.fillRect(0, 0, 22, 22);
+  g.fillStyle = "#fff"; [[2, 3], [7, 1], [19, 9], [12, 2]].forEach(([x, y]) => g.fillRect(x, y, 1, 1));
+  g.fillStyle = "#e8e6ff"; for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) if ((x - 2) ** 2 + (y - 2) ** 2 <= 5 && (x - 3) ** 2 + (y - 1) ** 2 > 3) g.fillRect(16 + x, 1 + y, 1, 1);
+  g.fillStyle = "#5aa93c"; g.fillRect(0, 20, 22, 2);
+  blit(g, SP.sprites.hit, 3, 4, { H: SP.outfits[0][0], C: SP.outfits[0][1] }, false, false); })();
+
 // ── mining modes (same numbers as lib/mm.py) ──────────────────────────────────
 const MODES = {
   full:     { name: "Full speed",  share: 100, every: 4, prio: "Normal: the miner gets the CPU like any other program.", heat: "Fans run up; the PC gets warm.", power: "100% — the most Monero and the most electricity.", good: "PCs that only mine, or a desktop while you're away." },
@@ -721,10 +456,6 @@ const effective = () => mode === "night" ? (isNight() ? "full" : "eco") : mode;
 function setMode(m, fromCalc) {
   mode = m;
   document.querySelectorAll(".pad button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === m));
-  const M = MODES[m], share = m === "night" ? MODES[effective()].share : M.share;
-  $("s-bar").innerHTML = Array.from({ length: 10 }, (_, i) => `<i class="${i < share / 10 ? (share === 100 ? "on hot" : "on") : ""}"></i>`).join("") +
-    `<span style="margin-left:10px;font:500 15px/16px var(--mono)">${share}%${m === "night" ? (isNight() ? " now (night)" : " now (day)") : ""}</span>`;
-  $("s-prio").textContent = M.prio; $("s-heat").textContent = M.heat; $("s-power").textContent = M.power; $("s-good").textContent = M.good;
   if (!fromCalc) { $("k-mode").value = m; calc(); }
 }
 document.querySelectorAll(".pad button").forEach(b => b.addEventListener("click", () => { setMode(b.dataset.mode); beep(660, .05); }));
@@ -884,7 +615,15 @@ const PRICE_DEFAULT = { USD: 0.17, EUR: 0.28, GBP: 0.25, INR: 8, CAD: 0.14, AUD:
 const SIGN = { USD: "$", EUR: "€", GBP: "£", INR: "₹", CAD: "C$", AUD: "A$", JPY: "¥", BRL: "R$" };
 // offline fallback (Dec 2026): network difficulty, block reward, XMR price
 const FALLBACK = { difficulty: 6.93e11, reward: 0.606, price: { USD: 294, EUR: 271, GBP: 226, INR: 27300, CAD: 405, AUD: 445, JPY: 44000, BRL: 1600 } };
-let net = null, prices = {}, priceEdited = false;
+let net = null, prices = {}, priceEdited = false, rate = null, mined = 0, lastT = performance.now();
+// live counter: what the chosen PCs would mine, second by second, while this page is open
+setInterval(() => {
+  const now = performance.now(), dt = (now - lastT) / 1000; lastT = now;
+  if (!rate) return;
+  mined += rate.xmrPerSec * dt;
+  $("tick-xmr").textContent = mined.toFixed(12);
+  $("tick-sub").textContent = "≈ " + (SIGN[rate.cur] || "") + (mined * rate.price).toFixed(5) + " · " + (rate.xmrPerSec * 3600).toFixed(8) + " XMR an hour";
+}, reduce ? 1000 : 100);
 
 $("k-pc").innerHTML = PCS.map(p => `<option value="${p.id}">${p.name}</option>`).join("");
 const loc = (navigator.language || "en-US").toUpperCase();
@@ -906,7 +645,6 @@ function money(x, cur) {
 function calc() {
   const pc = PCS.find(p => p.id === $("k-pc").value) || PCS[0], m = $("k-mode").value, cur = $("k-cur").value;
   const n = Math.max(1, Math.min(99, parseInt($("k-n").value) || 1)), kwhPrice = Math.max(0, parseFloat($("k-price").value) || 0);
-  $("k-pchint").textContent = pc.note + " Typical: " + (pc.hr / 1000).toFixed(1) + " kH/s on " + pc.thr + " threads.";
   // Night: 10 hours full, 14 hours eco
   const parts = m === "night" ? [[100, 10], [50, 14]] : [[MODES[m].share, 24]];
   let wh = 0, hashSec = 0;
@@ -916,23 +654,25 @@ function calc() {
   const netHash = nd.difficulty / 120;                    // one block every 2 minutes
   const xmrDay = hashSec / 86400 * n / netHash * 720 * nd.reward * 0.994;   // 0.6% pool fee
   const earn = xmrDay * price, profit = earn - cost;
-  $("o-w").textContent = (m === "night" ? "≈ " : "") + Math.round(avgW) + " W";
-  $("o-kwh").textContent = kwh.toFixed(2) + " kWh";
-  $("o-cost").textContent = money(cost, cur);
-  $("o-xmr").textContent = xmrDay.toFixed(6) + " XMR";
-  $("o-earn").textContent = money(earn, cur);
+  $("o-earn").textContent = money(earn * 30, cur);
+  $("o-cost").textContent = money(cost * 30, cur);
   $("o-month").textContent = (profit >= 0 ? "+" : "") + money(profit * 30, cur);
+  $("o-month").style.color = profit >= 0 ? "#2f8a3c" : "#c0392b";
+  $("o-small").textContent = (m === "night" ? "≈" : "") + Math.round(avgW) + " W · " + kwh.toFixed(2) + " kWh a day";
+  rate = { xmrPerSec: xmrDay / 86400, price, cur };
+  const fx = x => x >= 1 ? x.toFixed(4) : x >= 0.01 ? x.toFixed(5) : x.toFixed(6);
+  $("r-day").textContent = fx(xmrDay); $("r-month").textContent = fx(xmrDay * 30); $("r-year").textContent = fx(xmrDay * 365);
   const v = $("verdict"), who = n > 1 ? "These " + n + " PCs" : "This PC";
-  if (kwhPrice === 0) { v.className = "verdict gain"; v.innerHTML = `With free electricity, ${who.toLowerCase()} would earn about <b>${money(earn * 30, cur)}</b> a month.`; }
-  else if (profit >= 0) { v.className = "verdict gain"; v.innerHTML = `${who} earn${n > 1 ? "" : "s"} more than ${n > 1 ? "they use" : "it uses"}: about <b>${money(profit * 30, cur)}</b> a month left over after electricity.`; }
+  if (kwhPrice === 0) { v.className = "verdict gain"; v.innerHTML = `With free electricity, it all goes to you.`; }
+  else if (profit >= 0) { v.className = "verdict gain"; v.innerHTML = `Worth it: ${n > 1 ? "these PCs pay" : "this PC pays"} for ${n > 1 ? "their" : "its"} own electricity.`; }
   else {
     const half = (cost - earn) / cost;
     v.className = "verdict loss";
-    v.innerHTML = `${who} would cost about <b>${money(-profit * 30, cur)}</b> a month more in electricity than ${n > 1 ? "they earn" : "it earns"}. ` +
-      (pc.kind === "apple" || pc.kind === "applelap" ? "A cheaper tariff would tip it." : half > .5 ? "Mining on this kind of PC only makes sense if the electricity is free (or the PC is on anyway)." : "Eco mode or a cheaper tariff narrows the gap.");
+    v.innerHTML = `Electricity costs more than ${n > 1 ? "these PCs earn" : "this PC earns"}. ` +
+      (half > .5 ? "Only worth it if your power is free." : "Try a Mac, or cheaper power.");
   }
   const days = xmrDay > 0 ? 0.1 / xmrDay : Infinity;
-  v.innerHTML += ` <span style="opacity:.75">Reaching the 0.1 XMR payout would take about ${days > 3650 ? "over ten years" : days > 400 ? (days / 365).toFixed(1) + " years" : Math.round(days) + " days"}.</span>`;
+  v.innerHTML += ` <span style="opacity:.7">First 0.1 XMR payout in about ${days > 3650 ? "10+ years" : days > 400 ? (days / 365).toFixed(1) + " years" : Math.round(days) + " days"}.</span>`;
 }
 function setStatus(liveNow, msg) { const s = $("k-status"); s.className = "status" + (liveNow ? " live" : ""); s.innerHTML = '<span class="dot"></span>' + msg; }
 async function getJSON(url) {
@@ -948,18 +688,17 @@ async function fetchLive() {
   if (n.status === "fulfilled" && n.value.difficulty > 0) net = { difficulty: +n.value.difficulty, reward: +n.value.value / 1e12 };
   if (p.status === "fulfilled" && p.value.monero) for (const [k, v] of Object.entries(p.value.monero)) prices[k.toUpperCase()] = v;
   const ok = net && Object.keys(prices).length, t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  if (ok) setStatus(true, `Live at ${t}: 1 XMR = ${money(prices[$("k-cur").value] || 0, $("k-cur").value)}, network ${(net.difficulty / 120 / 1e9).toFixed(2)} GH/s.`);
-  else setStatus(false, "Offline estimate: live network figures unavailable, using December 2026 values.");
+  if (ok) setStatus(true, `Live ${t} · 1 XMR = ${money(prices[$("k-cur").value] || 0, $("k-cur").value)}`);
+  else setStatus(false, "Offline estimate (live prices unavailable).");
   calc();
 }
-$("k-cur").addEventListener("change", () => { if (net && prices[$("k-cur").value]) setStatus(true, `Live: 1 XMR = ${money(prices[$("k-cur").value], $("k-cur").value)}, network ${(net.difficulty / 120 / 1e9).toFixed(2)} GH/s.`); });
+$("k-cur").addEventListener("change", () => { if (net && prices[$("k-cur").value]) setStatus(true, `Live: 1 XMR = ${money(prices[$("k-cur").value], $("k-cur").value)}`); });
 setMode("full", true); calc(); fetchLive();
 
 // ── version from GitHub ───────────────────────────────────────────────────────
 getJSON("https://raw.githubusercontent.com/ArhaanDev24/MONMINE/HEAD/version.json").then(v => {
   if (!v || !v.version) return;
-  $("ver").textContent = v.version; $("vol").textContent = "Version " + v.version;
-  if (v.date) $("vdate").textContent = " (" + new Date(v.date + "T12:00:00").toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }) + ")";
+  $("ver").textContent = v.version;
 }).catch(() => {});
 })();
 </script>
