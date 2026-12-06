@@ -60,7 +60,7 @@ def via_download(log):
         log("downloading the latest MONMINE from GitHub")
         req = urllib.request.Request(mm.ARCHIVE_URL, headers={"User-Agent": "MONMINE/" + mm.VERSION})
         archive = os.path.join(tmp, "monmine.tar.gz")
-        with urllib.request.urlopen(req, timeout=60) as r, open(archive, "wb") as f:
+        with mm.urlopen(req, timeout=60) as r, open(archive, "wb") as f:
             shutil.copyfileobj(r, f)
         out = os.path.join(tmp, "x")
         with tarfile.open(archive) as tar:

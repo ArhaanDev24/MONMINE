@@ -445,6 +445,61 @@ def scan_subnet(ports=(8080, 8081, 8082), timeout=0.4):
     return out
 
 
+# Trusted certificates for HTTPS. Python from python.org on a Mac has none until
+# its "Install Certificates" step runs; then every download fails with
+# CERTIFICATE_VERIFY_FAILED. Fall back to the list the operating system ships.
+CA_FILES = ("/etc/ssl/cert.pem",                     # macOS, Alpine, BSD
+            "/etc/ssl/certs/ca-certificates.crt",    # Debian, Ubuntu, Arch
+            "/etc/pki/tls/certs/ca-bundle.crt",      # Fedora, RHEL
+            "/etc/ssl/ca-bundle.pem")                # openSUSE
+_ssl_ctx = []
+
+
+def _system_ssl_context():
+    """Python's own certificates plus every list the system (and certifi) has."""
+    import ssl
+    ctx = ssl.create_default_context()
+    files = [f for f in CA_FILES if os.path.isfile(f)]
+    try:
+        import certifi  # if it happens to be installed
+        files.append(certifi.where())
+    except Exception:
+        pass
+    seen = set()
+    for f in files:
+        real = os.path.realpath(f)
+        if real in seen:
+            continue
+        seen.add(real)
+        try:
+            ctx.load_verify_locations(real)
+        except Exception:
+            pass
+    return ctx
+
+
+def ssl_context():
+    if not _ssl_ctx:
+        import ssl
+        ctx = ssl.create_default_context()
+        if not ctx.cert_store_stats().get("x509_ca"):
+            ctx = _system_ssl_context()
+        _ssl_ctx.append(ctx)
+    return _ssl_ctx[0]
+
+
+def urlopen(req, timeout=10):
+    """urllib.request.urlopen that works even when Python has no certificates of its own."""
+    import ssl
+    try:
+        return urllib.request.urlopen(req, timeout=timeout, context=ssl_context())
+    except urllib.error.URLError as e:
+        if not isinstance(getattr(e, "reason", None), ssl.SSLCertVerificationError):
+            raise
+        _ssl_ctx[:] = [_system_ssl_context()]
+        return urllib.request.urlopen(req, timeout=timeout, context=_ssl_ctx[0])
+
+
 def http_json(url, payload=None, token=None, timeout=5):
     data = None
     headers = {"Content-Type": "application/json", "User-Agent": "MONMINE/" + VERSION}
@@ -453,7 +508,7 @@ def http_json(url, payload=None, token=None, timeout=5):
     if payload is not None:
         data = json.dumps(payload).encode()
     req = urllib.request.Request(url, data=data, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode())
 
 
@@ -534,7 +589,7 @@ def check_update(max_age=6 * 3600, timeout=4):
         try:
             req = urllib.request.Request(RELEASE_URL, headers={"User-Agent": "MONMINE/" + VERSION,
                                                                "Cache-Control": "no-cache"})
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with urlopen(req, timeout=timeout) as r:
                 rel = json.loads(r.read().decode())
             cached = {"version": str(rel.get("version", "")), "notes": rel.get("notes") or [],
                       "date": rel.get("date", ""), "checked_at": time.time()}

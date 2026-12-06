@@ -42,5 +42,10 @@ fi
 rm -rf "$tmp"
 say "From now on, just type: monmine   (after the setup)"
 chmod +x "$DEST/monmine" "$DEST/bin/monmine" "$DEST/MONMINE.command" 2>/dev/null || true
+# updated an installed PC: restart its background service so it runs the new version too
+if [ "$update" = 1 ] && { [ -f /Library/LaunchDaemons/com.monmine.daemon.plist ] || [ -f /etc/systemd/system/monmine.service ]; }; then
+  say "Restarting MONMINE's background service (your password may be asked)"
+  "$DEST/monmine" restart < /dev/tty || true
+fi
 # stdin is the curl pipe: give the setup the real keyboard
 exec "$DEST/monmine" < /dev/tty
