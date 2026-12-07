@@ -298,36 +298,15 @@ function Cmd-Logs {
   Get-Content $LogFile -Tail 40 -Wait
 }
 
-function Cmd-Tune($secs) {
-  if (-not $secs) { $secs = 75 }
+function Cmd-Tune($arg) {
   Install-Xmrig
-  $cpus = @(Get-CimInstance Win32_Processor)
-  $phys = ($cpus | Measure-Object NumberOfCores -Sum).Sum
-  $logical = ($cpus | Measure-Object NumberOfLogicalProcessors -Sum).Sum
-  $l3 = [int](($cpus | Measure-Object L3CacheSize -Sum).Sum / 2048)    # RandomX: ~2 MB of L3 per thread
-  $cands = @($phys, [int](($phys + $logical) / 2), $logical, $l3) | Where-Object { $_ -gt 0 -and $_ -le $logical } |
-           Sort-Object -Unique
+  $py = Ensure-Python
   $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
   $wasRunning = $task -and $task.State -eq "Running"
   if ($wasRunning) { Step "Pausing mining while benchmarking"; Stop-Miners }
-  Step "Benchmarking thread counts ($secs s each)"
-  $best = 0.0; $bestT = 0
-  foreach ($t in $cands) {
-    $log = Join-Path $env:TEMP "monmine-bench-$t.log"; Remove-Item $log -ErrorAction SilentlyContinue
-    $p = Start-Process $XmrigExe -ArgumentList "--bench=10M --threads=$t --print-time=10 --no-color --log-file=`"$log`"" `
-         -WindowStyle Hidden -PassThru
-    Start-Sleep -Seconds $secs
-    Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 2
-    $hr = 0.0
-    $m = Select-String -Path $log -Pattern 'speed 10s/60s/15m ([0-9.]+)' -ErrorAction SilentlyContinue | Select-Object -Last 1
-    if ($m) { $hr = [double]$m.Matches[0].Groups[1].Value }
-    Write-Host ("      {0,3} threads  {1,10} H/s" -f $t, $hr)
-    if ($hr -gt $best) { $best = $hr; $bestT = $t }
-  }
-  if ($bestT -eq 0) { Die "Benchmark produced no results." }
-  Set-LocalValue "THREADS" "$bestT"
-  Ok "Fastest: $bestT threads at $best H/s (saved)"
+  # lib\tune.py benchmarks every thread count and saves the fastest (same code on every OS)
+  if ($arg) { & $py (Join-Path $Root "lib\tune.py") $arg } else { & $py (Join-Path $Root "lib\tune.py") }
+  if ($LASTEXITCODE -ne 0) { Warn "The benchmark didn't finish." }
   if ($wasRunning) { Cmd-Start }
 }
 

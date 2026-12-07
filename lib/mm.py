@@ -54,7 +54,8 @@ DEFAULTS = {
     "BACKUP_POOL_TLS": "true",
     "DONATE_LEVEL": "0",
     "CPU_PRIORITY": "3",
-    "THREADS": "auto",
+    "THREADS": "auto",          # mining threads at Full speed (set by the benchmark; auto = XMRig decides)
+    "THREADS_EFFICIENT": "",    # the most hashes per watt (benchmark); used when "Save electricity" is on
     "RX_MODE": "auto",
     "BUILD_MODE": "auto",
     "WORKER_NAME": "",
@@ -69,6 +70,7 @@ DEFAULTS = {
     "POWER_PRICE": "",          # electricity price per kWh (group setting), e.g. 8
     "CURRENCY": "USD",          # currency of POWER_PRICE, e.g. INR, USD, EUR
     "AWAKE": "",                # group sleep setting: always | plugged | off ("" = plugged)
+    "EFFICIENT": "",            # group "Save electricity": 1 = most hashes per watt instead of most hashes
 }
 
 # ── mining modes ─────────────────────────────────────────────────────────────
@@ -939,10 +941,189 @@ def os_label():
     return {"Darwin": "macOS", "Windows": "Windows", "Linux": "Linux"}.get(platform.system(), platform.system())
 
 
-def rx_mode(cfg):
-    if cfg["RX_MODE"] in ("fast", "light"):
+def mem_available_mb():
+    """RAM other programs could still get without swapping (MB; 0 = unknown)."""
+    try:
+        if IS_WINDOWS:
+            import ctypes
+
+            class MEMSTAT(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+            m = MEMSTAT()
+            m.dwLength = ctypes.sizeof(MEMSTAT)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+            return int(m.ullAvailPhys // 1048576)
+        if platform.system() == "Darwin":
+            out = subprocess.check_output(["vm_stat"], stderr=subprocess.DEVNULL).decode()
+            return parse_vm_stat(out)
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) // 1024
+    except Exception:
+        pass
+    return 0
+
+
+def parse_vm_stat(text):
+    """macOS `vm_stat` -> MB free for other programs (free + inactive + speculative + purgeable)."""
+    import re
+    m = re.search(r"page size of (\d+) bytes", text)
+    size = int(m.group(1)) if m else 4096
+    pages = 0
+    for key in ("Pages free", "Pages inactive", "Pages speculative", "Pages purgeable"):
+        m = re.search(key + r":\s+(\d+)", text)
+        if m:
+            pages += int(m.group(1))
+    return pages * size // 1048576
+
+
+RX_FAST_MB = 2080 + 256          # RandomX fast mode: 2080 MB dataset + 256 MB cache
+RX_LIGHT_MB = 256                # light mode: only the cache
+RX_FILE = os.path.join(RUN_DIR, "rx_mode.json")
+
+
+def mem_headroom_mb(total):
+    """RAM to leave for the OS and the apps people use (MB)."""
+    return max(768, int(total * 0.12))
+
+
+def rx_choice(cfg, total=None, available=None, threads=None, running_mb=0):
+    """(fast|light, reason). Fast (about 2x the hashrate) only when its 2.3 GB fit
+    in the RAM that is free now and still leave headroom for everything else.
+    running_mb = RAM the miner already holds (so it isn't counted twice)."""
+    if cfg.get("RX_MODE") in ("fast", "light"):
+        return cfg["RX_MODE"], "set by you (RX_MODE=%s)" % cfg["RX_MODE"]
+    total = ram_mb() if total is None else total
+    available = mem_available_mb() if available is None else available
+    if not total:
+        return "fast", "RAM size unknown"
+    if total < 4000:
+        return "light", "%.1f GB RAM is too little for fast mode (needs 4 GB)" % (total / 1024.0)
+    if not available:
+        return "fast", "%.1f GB RAM" % (total / 1024.0)
+    threads = threads or os.cpu_count() or 4
+    need = RX_FAST_MB + 2 * threads
+    left = available + running_mb - need
+    room = mem_headroom_mb(total)
+    if left < room:
+        return "light", ("only %.1f GB RAM free: fast mode would leave %.1f GB for your apps (needs %.1f GB)"
+                         % ((available + running_mb) / 1024.0, max(0, left) / 1024.0, room / 1024.0))
+    return "fast", "%.1f GB RAM free" % ((available + running_mb) / 1024.0)
+
+
+def rx_mode(cfg, refresh=False):
+    """The RandomX mode to use. Decided once (when the background service starts, or with
+    refresh) and remembered in run/rx_mode.json, so XMRig doesn't rebuild its 2 GB dataset
+    every time free memory moves a little."""
+    if cfg.get("RX_MODE") in ("fast", "light"):
         return cfg["RX_MODE"]
-    return "fast" if ram_mb() >= 3500 else "light"
+    saved = read_json(RX_FILE, {}) or {}
+    if not refresh and saved.get("mode") in ("fast", "light"):
+        return saved["mode"]
+    mode, why = rx_choice(cfg)
+    try:
+        write_json(RX_FILE, {"mode": mode, "why": why, "at": __import__("time").time()}, mode=0o644)
+    except OSError:
+        pass
+    return mode
+
+
+def rx_reason():
+    return (read_json(RX_FILE, {}) or {}).get("why", "")
+
+
+def miner_mem_mb(summary):
+    """RAM XMRig holds, from its /2/summary: resident memory plus its huge pages
+    (which don't show up in resident memory)."""
+    rss = int(((summary.get("resources") or {}).get("memory") or {}).get("resident_set_memory", 0) or 0)
+    hp = summary.get("hugepages")
+    used = hp[0] if isinstance(hp, list) and hp else 0
+    return rss // 1048576 + 2 * int(used or 0)
+
+
+def hugepages_wanted(rx, threads, total=None):
+    """2 MB huge pages XMRig can use: the RandomX dataset (fast) and cache, one per
+    mining thread, plus a few for its JIT code. Never more than 35% of the RAM."""
+    total = ram_mb() if total is None else total
+    pages = (1040 if rx == "fast" else 0) + 128 + max(1, threads) + 8
+    if total:
+        pages = min(pages, int(total * 0.35) // 2)
+    return max(0, pages)
+
+
+def cpu_topology():
+    """{logical, physical, perf (performance cores), l3_mb}; 0 = unknown."""
+    import re
+    logical = os.cpu_count() or 1
+    t = {"logical": logical, "physical": 0, "perf": 0, "l3_mb": 0}
+    try:
+        if platform.system() == "Darwin":
+            def sc(k):
+                try:
+                    return int(subprocess.check_output(["sysctl", "-n", k], stderr=subprocess.DEVNULL))
+                except Exception:
+                    return 0
+            t["physical"] = sc("hw.physicalcpu")
+            t["perf"] = sc("hw.perflevel0.physicalcpu")
+            # Apple Silicon has no L3; its big shared L2 plays that role for RandomX
+            t["l3_mb"] = (sc("hw.l3cachesize") or sc("hw.perflevel0.l2cachesize")) // 1048576
+        elif IS_WINDOWS:
+            out = subprocess.check_output(
+                ["powershell", "-NoProfile", "-Command",
+                 "Get-CimInstance Win32_Processor | ForEach-Object { \"$($_.NumberOfCores) $($_.L3CacheSize)\" }"],
+                stderr=subprocess.DEVNULL, timeout=30).decode()
+            for line in out.split("\n"):
+                f = line.split()
+                if len(f) == 2 and f[0].isdigit():
+                    t["physical"] += int(f[0])
+                    t["l3_mb"] += int(f[1] or 0) // 1024
+        else:
+            out = subprocess.check_output(["lscpu", "-p=core,socket"], stderr=subprocess.DEVNULL).decode()
+            t["physical"] = len({l for l in out.splitlines() if l and not l.startswith("#")})
+            seen = set()
+            base = "/sys/devices/system/cpu"
+            for cpu in sorted(os.listdir(base)):
+                if not re.match(r"cpu\d+$", cpu):
+                    continue
+                for idx in ("index3",):
+                    d = os.path.join(base, cpu, "cache", idx)
+                    try:
+                        with open(os.path.join(d, "shared_cpu_list")) as f:
+                            who = f.read().strip()
+                        with open(os.path.join(d, "size")) as f:
+                            size = f.read().strip()
+                    except OSError:
+                        continue
+                    if who in seen:
+                        continue
+                    seen.add(who)
+                    m = re.match(r"(\d+)([KMG]?)", size)
+                    if m:
+                        t["l3_mb"] += int(m.group(1)) * {"K": 1, "M": 1024, "G": 1048576, "": 1}[m.group(2)] // 1024
+    except Exception:
+        pass
+    return t
+
+
+def thread_candidates(topo):
+    """Thread counts worth benchmarking: performance cores, physical cores, all logical
+    CPUs, the middle, and the L3 limit (RandomX wants about 2 MB of L3 per thread)."""
+    lg = max(1, topo.get("logical") or 1)
+    ph = topo.get("physical") or lg
+    perf = topo.get("perf") or 0
+    c = {lg, ph, (ph + lg) // 2}
+    if perf:
+        c.add(perf)
+    l3 = (topo.get("l3_mb") or 0) // 2
+    if l3:
+        c.add(l3)
+        c.add(max(1, l3 - 1))
+    return sorted(n for n in c if 1 <= n <= lg)
 
 
 # ── XMRig config ─────────────────────────────────────────────────────────────
@@ -958,9 +1139,11 @@ def _pool(url, tls, wallet, worker):
     }
 
 
-def xmrig_config(cfg, group, mode=None):
+def xmrig_config(cfg, group, mode=None, efficient=False, threads=None, rx=None):
     """cfg = local settings; group = wallet/pool settings (from the hub);
-    mode = the mining mode in effect (full | balanced | eco)."""
+    mode = the mining mode in effect (full | balanced | eco);
+    efficient = Save electricity on; threads = a thread count to try (auto-tune);
+    rx = the RandomX mode to use (default: rx_mode)."""
     if mode not in ("full", "balanced", "eco"):
         mode = resolve_mode(cfg, group)[1]
     _, _, share, prio, gentle = MODES[mode]
@@ -976,9 +1159,9 @@ def xmrig_config(cfg, group, mode=None):
         "priority": prio if prio is not None else int(group.get("CPU_PRIORITY", cfg["CPU_PRIORITY"]) or 3),
         "memory-pool": False, "yield": gentle, "max-threads-hint": share, "asm": True,
     }
-    if cfg["THREADS"] not in ("", "auto"):
-        n = int(cfg["THREADS"])
-        cpu["rx"] = [-1] * max(1, (n * share + 99) // 100)
+    base = threads or base_threads(cfg, efficient)
+    if base:
+        cpu["rx"] = [-1] * max(1, (base * share + 99) // 100)
     return {
         "api": {"id": None, "worker-id": worker},
         # Only reachable from this computer; the agent reports stats to the hub.
@@ -987,7 +1170,7 @@ def xmrig_config(cfg, group, mode=None):
         "autosave": False, "background": False, "colors": False, "title": False,
         "randomx": {
             "init": -1, "init-avx2": -1,
-            "mode": rx_mode(cfg),  # fast = 2 GB dataset (~2x faster), light = 256 MB for low-RAM PCs
+            "mode": rx or rx_mode(cfg),  # fast = 2 GB dataset (~2x faster), light = 256 MB for low-RAM PCs
             # MSR boost only on Linux (root): on Windows it needs the WinRing0 driver,
             # which Windows Security blocks, so MONMINE doesn't install it there
             "1gb-pages": True, "rdmsr": not IS_WINDOWS, "wrmsr": not IS_WINDOWS,
@@ -1003,6 +1186,23 @@ def xmrig_config(cfg, group, mode=None):
         "pause-on-active": False,
         "pools": pools,
     }
+
+
+def efficient_on(cfg, group=None, pc_efficient=None):
+    """Save electricity: this PC's own choice on the hub, else the group's."""
+    if pc_efficient in ("1", "0"):
+        return pc_efficient == "1"
+    return str((group or {}).get("EFFICIENT", "") or "") == "1"
+
+
+def base_threads(cfg, efficient=False):
+    """Threads at 100% (0 = let XMRig decide). Save electricity uses the benchmark's
+    most-efficient count; otherwise the fastest (THREADS)."""
+    for key in (("THREADS_EFFICIENT", "THREADS") if efficient else ("THREADS",)):
+        v = str(cfg.get(key) or "")
+        if v.isdigit() and int(v) > 0:
+            return int(v)
+    return 0
 
 
 def laptop_cool(cfg):
