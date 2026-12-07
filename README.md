@@ -45,7 +45,7 @@ Every PC then mines by itself, keeps going after a restart and updates itself. N
 <table>
   <tr>
     <td width="62%"><img src="docs/img/terminal-dashboard.png" alt="Terminal dashboard with pixel miners, hashrate, power and a live mined counter"><p align="center"><sub>In the terminal: <code>monmine dashboard</code></sub></p></td>
-    <td width="38%"><img src="docs/img/web-dashboard.png" alt="Web dashboard on a phone"><p align="center"><sub>On your phone: open the hub's address</sub></p></td>
+    <td width="38%"><img src="docs/img/web-dashboard.png" alt="Web dashboard on a phone: modes, stay awake, start when PCs turn on, and the mined counter"><p align="center"><sub>On your phone: open the hub's address</sub></p></td>
   </tr>
 </table>
 
@@ -66,6 +66,7 @@ Change it any time: `monmine mode eco`, the menu, or your phone.
 - 💰 **Live mined counter**: see your Monero add up every second
 - ⚡ **Electricity check**: watts and cost per PC, and whether mining pays off
 - 📱 **Phone control**: start, stop and change modes from any device on your Wi-Fi
+- 🔌 **Starts by itself** when a PC turns on: no login, nothing to type (switch it off per PC on the hub)
 - 🔄 **Updates itself** and finds the hub again if its address changes
 - 🩺 **`monmine doctor`** finds problems and tells you the fix
 

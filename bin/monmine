@@ -513,6 +513,7 @@ ${O}${B}MONMINE${N} — Monero mining for every PC you own, pooled into one wall
   ${B}monmine mode${N} [m]        mining mode: full, balanced, eco, night or always (never sleeps)
   ${B}monmine power${N} [save on|off] electricity use and cost; save electricity on or off
   ${B}monmine awake${N} [a]       stay awake: always (until switched off), plugged or off
+  ${B}monmine autostart${N} [on|off] start mining when the PC turns on (hub: 'autostart hub on|off')
   ${B}monmine demo${N}            preview the dashboard with pretend PCs
 
   ${B}monmine tune${N} [sec|quick] benchmark this PC: fastest and most efficient settings
@@ -529,7 +530,7 @@ main() {
   case "$cmd" in
     "") tui ;;
     firewall) load_conf; if [ "$ROLE" = hub ]; then hub_firewall; info "Done. Check with: monmine doctor"; else info "Only the hub PC needs firewall changes."; fi ;;
-    setup|dashboard|status|code|wallet|demo|doctor|guide|howto|mode|power|electricity|awake|sleep) tui "$cmd" "$@" ;;
+    setup|dashboard|status|code|wallet|demo|doctor|guide|howto|autostart|boot|mode|power|electricity|awake|sleep) tui "$cmd" "$@" ;;
     group) tui group "$@" ;;
     install) cmd_install ;;
     build) cmd_build ;;

@@ -6,6 +6,7 @@ Standard library only, Python 3.6+ (old Linux PCs and macOS's python3).
 import json
 import os
 import platform
+import re
 import secrets
 import socket
 import subprocess
@@ -71,6 +72,7 @@ DEFAULTS = {
     "CURRENCY": "USD",          # currency of POWER_PRICE, e.g. INR, USD, EUR
     "AWAKE": "",                # group sleep setting: always | plugged | off ("" = plugged)
     "EFFICIENT": "",            # group "Save electricity": 1 = most hashes per watt instead of most hashes
+    "AUTOSTART": "",            # joined PCs start mining when they turn on ("" = yes, 0 = no); the hub has its own
 }
 
 # ── mining modes ─────────────────────────────────────────────────────────────
@@ -1204,6 +1206,82 @@ def efficient_on(cfg, group=None, pc_efficient=None):
     if pc_efficient in ("1", "0"):
         return pc_efficient == "1"
     return str((group or {}).get("EFFICIENT", "") or "") == "1"
+
+
+# ── start when the PC turns on (only the boot trigger; the running service is left alone) ──
+LAUNCHD_LABEL = "com.monmine.daemon"
+WIN_TASK = "MONMINE"
+
+
+def autostart_on(group=None, pc_autostart="", is_hub=False):
+    """This PC's own choice on the hub first; joined PCs then follow the group. Default: yes."""
+    if pc_autostart in ("1", "0"):
+        return pc_autostart == "1"
+    if is_hub:
+        return True
+    return str((group or {}).get("AUTOSTART", "") or "") != "0"
+
+
+def parse_boot_start(system, out):
+    """Read the boot setting from the service manager's output -> True/False/None (unknown)."""
+    out = (out or "").strip()
+    if system == "Linux":
+        word = out.split()[0] if out else ""
+        return {"enabled": True, "disabled": False}.get(word)
+    if system == "Darwin":  # launchctl print-disabled system:  "com.monmine.daemon" => disabled|true
+        m = re.search(r'"%s"\s*=>\s*(\w+)' % re.escape(LAUNCHD_LABEL), out)
+        if not m:
+            return True  # never disabled: it loads at boot
+        return m.group(1) in ("enabled", "false")
+    if system == "Windows":
+        return {"True": True, "False": False}.get(out.splitlines()[-1].strip() if out else "")
+    return None
+
+
+def _boot_cmd(system, on=None):
+    if system == "Linux":
+        return ["systemctl", "is-enabled", "monmine"] if on is None else \
+            ["systemctl", "enable" if on else "disable", "-q", "monmine"]
+    if system == "Darwin":
+        return ["launchctl", "print-disabled", "system"] if on is None else \
+            ["launchctl", "enable" if on else "disable", "system/" + LAUNCHD_LABEL]
+    if system == "Windows":
+        ps = "$t=Get-ScheduledTask -TaskName %s -ErrorAction Stop;" % WIN_TASK
+        if on is not None:
+            ps += "$t.Triggers[0].Enabled=$%s;Set-ScheduledTask -InputObject $t|Out-Null;" % ("true" if on else "false")
+            ps += "$t=Get-ScheduledTask -TaskName %s;" % WIN_TASK
+        ps += "[string]$t.Triggers[0].Enabled"
+        return ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps]
+    return None
+
+
+def boot_start_get():
+    """Does the background service start when the PC turns on? True/False/None (can't tell)."""
+    system = platform.system()
+    cmd = _boot_cmd(system)
+    if not cmd:
+        return None
+    try:
+        flags = 0x08000000 if IS_WINDOWS else 0
+        out = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30,
+                             creationflags=flags).stdout.decode(errors="ignore")
+    except Exception:
+        return None
+    return parse_boot_start(system, out)
+
+
+def boot_start_set(on):
+    """Switch the boot start on or off (needs root / SYSTEM). Returns the state afterwards."""
+    system = platform.system()
+    cmd = _boot_cmd(system, bool(on))
+    if not cmd:
+        return None
+    try:
+        subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30,
+                       **({"creationflags": 0x08000000} if IS_WINDOWS else {}))
+    except Exception:
+        return None
+    return boot_start_get()
 
 
 def base_threads(cfg, efficient=False):

@@ -597,6 +597,7 @@ def wizard_join(laptop, hub=None):
                              "GROUP_PIN": "", "HUB_ADDRS": addr, "HUB_PORT": str(port), "WALLET": ""})
     write_local(worker, laptop)
     mm.save_values(mm.LOCAL_CONF, {"AWAKE_WANT": awake})  # sent to the hub with the first check-in
+    ok_line("This PC starts mining by itself whenever it turns on (change it on the hub: Settings)")
     return True
 
 
@@ -1220,6 +1221,101 @@ def awake_cli(cfg, args):
     return 0
 
 
+HUB_OFF_NOTE = "While the hub is off, the other PCs keep mining, but you can't see or control the group."
+
+
+def autostart_label(n):
+    """'yes' / 'no' / '?' for a PC on the dashboard data."""
+    return {True: "yes", False: "no"}.get(n.get("autostart"), "?")
+
+
+def autostart_screen(cfg):
+    """Start when the PC turns on: for the joined PCs (group) and the hub (its own)."""
+    clear()
+    header("%sStart when the PC turns on%s" % (BOLD, RESET))
+    data, err = fetch(cfg, timeout=3)
+    if not data:
+        bad_line("Can't reach the hub: %s" % err)
+        pause()
+        return
+    group_on = data.get("autostart", True)
+    print("  When a PC is switched on or restarts, MONMINE starts mining by itself in the background.")
+    print("  Joined PCs: %s%s%s\n" % (BOLD, "start by themselves" if group_on else "don't start by themselves", RESET))
+    nodes = data["nodes"][:9]
+    hub_node = next((n for n in nodes if n.get("hub")), None)
+    hub_on = bool(hub_node) and hub_node.get("pc_autostart") != "0"
+    if hub_node:
+        print("  Hub (%s): %s%s%s\n" % (hub_node["name"], BOLD, "starts by itself" if hub_on else "doesn't start by itself", RESET))
+    opts = [("a", "Turn %s for all joined PCs" % ("off" if group_on else "on"), "")]
+    if hub_node:
+        opts.append(("h", "Turn %s for the hub" % ("off" if hub_on else "on"), "keep it on, so you can always control the group"
+                     if hub_on else ""))
+    opts += [(str(i), n["name"][:16], "starts by itself: %s%s" % (autostart_label(n), " (own setting)" if n.get("pc_autostart") else ""))
+             for i, n in enumerate(nodes, 1) if not n.get("hub")]
+    opts.append(("b", "Back", ""))
+    k = choose(opts)
+    if k == "b":
+        return
+    if k == "a":
+        body = {"autostart": "0" if group_on else "1"}
+    elif k == "h":
+        body = {"autostart": "0" if hub_on else "1", "node": hub_node["id"]}
+        if hub_on:
+            note(HUB_OFF_NOTE)
+    else:
+        print()
+        kk = choose([("y", "Start by itself", ""), ("n", "Don't start by itself", "mines until the PC restarts"),
+                     ("g", "Same as the other joined PCs", "")], "Start when it turns on")
+        body = {"autostart": {"y": "1", "n": "0", "g": ""}[kk], "node": nodes[int(k) - 1]["id"]}
+    try:
+        r = mm.hub_call(cfg, "/api/control", body)
+        if r.get("error"):
+            bad_line(r["error"])
+        else:
+            ok_line("Saved. The PCs pick it up within about 15 seconds.")
+            if body["autostart"] == "0":
+                note("A PC with this off mines until it restarts. After that, type 'monmine start' on it.")
+    except Exception as e:
+        bad_line("The hub didn't answer: %s" % e)
+    pause()
+
+
+def autostart_cli(cfg, args):
+    """monmine autostart [on|off|group] (hub: [hub] on|off)."""
+    if not args:
+        return autostart_screen(cfg) or 0
+    words = [a.lower() for a in args]
+    for_hub = cfg["ROLE"] == "hub" and words[0] in ("hub", "me", "this")
+    if for_hub:
+        words = words[1:] or ["show"]
+    want = {"on": "1", "yes": "1", "1": "1", "off": "0", "no": "0", "0": "0", "group": "", "auto": ""}.get(words[0])
+    if want is None:
+        print("Choose: monmine autostart on | off%s" % (" (joined PCs)   ·   monmine autostart hub on | off"
+                                                      if cfg["ROLE"] == "hub" else " | group"))
+        return 1
+    nid = mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID")
+    body = {"autostart": want}
+    if cfg["ROLE"] != "hub" or for_hub:
+        body["node"] = nid
+    try:
+        r = mm.hub_call(cfg, "/api/control", body)
+    except Exception as e:
+        print("The hub didn't answer: %s" % e)
+        return 1
+    if r.get("error"):
+        print(r["error"])
+        return 1
+    if want == "":
+        print("This PC now does what the other joined PCs do (within ~15 seconds).")
+    elif "node" in body:
+        print("This PC %s when it turns on (within ~15 seconds)." % ("starts mining by itself" if want == "1" else "won't start by itself"))
+    else:
+        print("Joined PCs %s when they turn on (within ~15 seconds)." % ("start mining by themselves" if want == "1" else "won't start by themselves"))
+    if for_hub and want == "0":
+        print(HUB_OFF_NOTE)
+    return 0
+
+
 def awake_hint(data, me):
     if me and me.get("awake"):
         return "this PC: " + mm.AWAKE.get(me["awake"], mm.AWAKE["plugged"])[0].lower()
@@ -1294,6 +1390,8 @@ def settings_menu(cfg):
     opts += [("m", "Mining mode", "Full speed, Balanced, Eco or Night, for all PCs or one"),
              ("e", "Electricity price", "to see what mining costs and whether it pays off"),
              ("z", "Stay awake", "mine until the PC is switched off, only while plugged in, or let it sleep")]
+    opts.append(("a", "Start when the PC turns on", "joined PCs and the hub start mining by themselves"
+                 if cfg["ROLE"] == "hub" else "set on the hub; this PC's own choice is here too"))
     opts += [("t", "Benchmark this PC", "MONMINE does this by itself; run it again after changing hardware"),
              ("u", "Update MONMINE", ""), ("s", "Run setup again", "create or join a different group"),
              ("x", "Remove MONMINE completely from this PC", ""), ("b", "Back", "")]
@@ -1316,6 +1414,8 @@ def settings_menu(cfg):
         power_screen(cfg)
     elif k == "z":
         awake_screen(cfg)
+    elif k == "a":
+        autostart_screen(cfg)
     elif k == "t":
         run_bin("tune")
         pause()
@@ -1372,8 +1472,10 @@ def guide_pages(cfg):
             "  Linux    Ctrl + Alt + T",
             "",
             "Paste the command (Mac ⌘V · Windows Ctrl+V · Linux Ctrl+Shift+V), press Enter:",
-            "$ " + INSTALL_UNIX + "      (Mac / Linux)",
-            "$ " + INSTALL_WIN + "                (Windows)",
+            "  Mac / Linux:",
+            "$ " + INSTALL_UNIX,
+            "  Windows:",
+            "$ " + INSTALL_WIN,
             "",
             "Then answer the setup:",
             "  How should this PC mine?   N  (start a new group)",
@@ -1393,12 +1495,17 @@ def guide_pages(cfg):
             "On every other PC, on the same Wi-Fi as the hub:",
             "",
             "1. Open a terminal and paste the same command:",
-            "$ " + INSTALL_UNIX + "      (Mac / Linux)",
-            "$ " + INSTALL_WIN + "                (Windows)",
+            "  Mac / Linux:",
+            "$ " + INSTALL_UNIX,
+            "  Windows:",
+            "$ " + INSTALL_WIN,
             "2. How should this PC mine?   1  (Join your group, found on your network)",
             "3. PIN                        " + pin_txt,
             "4. Name for this PC           Enter",
             "5. Stay awake                 G  (same as the group)",
+            "",
+            "Each PC now mines by itself, also after it restarts. Change that on the hub:",
+            "monmine → X Settings → A Start when the PC turns on.",
             "",
             "No Join option? Press J and type the hub's address, then the PIN.",
         ]),
@@ -1428,6 +1535,7 @@ def guide_pages(cfg):
             "  stop / start all PCs       monmine group stop   ·   monmine group start",
             "  quieter                    monmine mode eco",
             "  never sleep                monmine mode always",
+            "  start when the PC turns on monmine autostart on   (it's on for every PC by default)",
             "  electricity cost           monmine power",
             "  use less electricity       monmine power save on",
             "  show the PIN (hub)         monmine code",
@@ -1457,7 +1565,7 @@ def print_guide_page(title, lines, num=None):
     section(("%s. " % num if num else "") + title)
     for l in lines:
         if l.startswith("$ "):
-            print("    %s%s%s" % (ORANGE + BOLD, l[2:], RESET))
+            print("        %s%s%s" % (ORANGE + BOLD, l[2:], RESET))
         else:
             print("    " + l)
 
@@ -1478,7 +1586,7 @@ def guide_screen(cfg=None, page=None):
         header("%sStep-by-step guide%s" % (BOLD, RESET))
         k, title, lines = pages[i]
         print("  " + "  ".join(("%s%s%s" % (ORANGE + BOLD, p[0], RESET)) if p[0] == k else DIM + p[0] + RESET
-                               for p in pages) + "   %s(%s)%s" % (DIM, title, RESET))
+                               for p in pages))
         print_guide_page(title, lines, k)
         print("\n  %sFull guide with pictures: %s%s\n" % (DIM, GUIDE_URL, RESET))
         opts = ([("n", "Next", pages[i + 1][1])] if i + 1 < len(pages) else []) + \
@@ -1883,6 +1991,8 @@ def main():
             return power_cli(cfg, args[1:])
         if cmd in ("awake", "sleep"):
             return awake_cli(cfg, args[1:])
+        if cmd in ("autostart", "boot"):
+            return autostart_cli(cfg, args[1:])
         if cmd == "group" and len(args) > 1 and args[1] in ("start", "stop"):
             return group_control(cfg, args[1] == "start")
         print("unknown command; see: monmine help")

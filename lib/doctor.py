@@ -71,6 +71,13 @@ def check_pc(r, cfg):
             r.warn("laptop on battery: mining rests until you plug in the charger")
         else:
             r.ok("laptop plugged in (%s mode)" % mm.MODES[mm.resolve_mode(cfg)[1]][0])
+    boot = mm.boot_start_get()
+    if boot is True:
+        r.ok("starts mining by itself when the PC turns on")
+    elif boot is False:
+        r.warn("doesn't start by itself when the PC turns on" + (": while the hub is off, you can't control the group"
+                                                                if cfg["ROLE"] == "hub" else ""),
+               "turn it on: monmine autostart %son" % ("hub " if cfg["ROLE"] == "hub" else ""))
 
 
 def check_network(r, cfg):

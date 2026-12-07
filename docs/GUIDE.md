@@ -116,7 +116,7 @@ MONMINE detects laptops by itself and sets them up so the laptop stays usable:
 - **One switch for everything.** *Stop mining on all PCs* pauses the whole group within about 15 seconds, and it stays paused after reboots until you start it again.
 - **Change the wallet once.** If you change the wallet or pool on the hub, every PC switches by itself.
 - **Self-healing.** If the hub's IP address changes, the other PCs find it again on the network. If the hub is off, PCs keep mining with the last settings.
-- **Runs at boot** without anyone logging in, restarts the miner if it crashes, and keeps desktops awake.
+- **Starts when the PC turns on** (no login needed), restarts the miner if it crashes, and keeps desktops awake. See [Start when the PC turns on](#start-when-the-pc-turns-on).
 - **Speed:**
   - Macs and Linux compile XMRig for their own CPU, with a 0% dev fee.
   - Linux and Windows get huge pages and MSR tweaks.
@@ -144,6 +144,7 @@ You rarely need these, because the menu does everything.
 | `monmine uninstall` | Remove the background service, keep the folder and settings |
 | `monmine mode` [full\|balanced\|eco\|night\|always] | Mining mode for this PC (no argument: choose for all PCs or one) |
 | `monmine power` [save on\|off] | Electricity use and cost; *Save electricity* on or off |
+| `monmine autostart` [on\|off] | Start mining when the PC turns on (on the hub: `autostart hub on\|off` for the hub itself) |
 | `monmine awake` [always\|plugged\|off] | Stay awake: mine until switched off, only while plugged in, or let the PC sleep |
 | `monmine remove` | **Delete MONMINE completely** from this PC (asks you to type DELETE) |
 | `monmine defender` | Windows: open Windows Security to allow the miner |
@@ -188,6 +189,19 @@ Choose how hard each PC works: **`monmine` → [M] Mining mode**, the dashboard 
 | **Always on** | Full speed, and *Stay awake* set to *Until switched off*: the PC mines until you switch it off. `monmine mode always` |
 
 Set one mode for all PCs, or give a single PC its own. Laptops don't mine on battery, whatever the mode, unless *Stay awake* is set to *Until switched off*.
+
+## Start when the PC turns on
+
+Every PC starts mining by itself in the background when it's switched on or restarts. Nobody has to log in or type anything.
+
+It's on by default. Switch it on the hub: **`monmine` → [X] Settings → [A] Start when the PC turns on**, the *Start PCs when they turn on* checkbox on the web dashboard, or:
+
+| Command (on the hub) | What it does |
+|---|---|
+| `monmine autostart on` / `off` | all joined PCs |
+| `monmine autostart hub on` / `off` | the hub itself (keep it on: while the hub is off, nobody can control the group) |
+
+One PC can have its own setting: pick it in the menu, use the checkbox in its row on the web dashboard, or type `monmine autostart on` / `off` / `group` on that PC. A PC with it off keeps mining until it restarts; after that, type `monmine start` on it.
 
 ## Stay awake
 

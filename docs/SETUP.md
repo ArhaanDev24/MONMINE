@@ -208,6 +208,7 @@ To change something, type `monmine` in a terminal to open the menu, or use these
 | Stop all PCs | `monmine group stop` |
 | Start all PCs again | `monmine group start` |
 | Stop only this PC | `monmine stop` |
+| Start mining when the PC turns on (on by default) | `monmine autostart on` |
 | Make this PC quieter | `monmine mode eco` |
 | Mine nonstop, never sleep | `monmine mode always` |
 | See electricity cost | `monmine power` |
@@ -276,6 +277,10 @@ The phone must be on the **same Wi-Fi** as the hub, with mobile data off. Check 
 ### Laptop isn't mining
 
 By default, laptops mine **only while plugged in**. Plug it in. To mine on battery too, type `monmine awake always` (it stops at 15% battery).
+
+### A PC doesn't mine after a restart
+
+On the hub: `monmine` → **X Settings** → **A Start when the PC turns on**, and switch it on for that PC. Or type `monmine start` on the PC.
 
 ### Start over
 

@@ -34,7 +34,7 @@ NODE_TIMEOUT = 60        # a node is "offline" after this many seconds without a
 REDISCOVER_AFTER = 120   # members look for a moved hub after this long without contact
 GROUP_KEYS = ("WALLET", "POOL_URL", "POOL_TLS", "BACKUP_POOL_URL", "BACKUP_POOL_TLS",
               "DONATE_LEVEL", "CPU_PRIORITY", "UPDATE_TO", "MODE", "POWER_PRICE", "CURRENCY",
-              "AWAKE", "EFFICIENT")
+              "AWAKE", "EFFICIENT", "AUTOSTART")
 UPDATE_CHECK_EVERY = 6 * 3600   # ask GitHub for a new MONMINE version this often
 UPDATE_RETRY = 1800             # a failed self-update is retried after 30 min
 # PIN guessing limits
@@ -156,11 +156,14 @@ class Hub:
                 "power_w": max(0.0, min(5000.0, float(body.get("power_w") or 0))),
                 "power_src": "measured" if body.get("power_src") == "measured" else "estimated",
                 "efficient_now": bool(body.get("efficient")), "tuning": bool(body.get("tuning")),
+                "autostart_now": body.get("autostart") if body.get("autostart") in (True, False) else None,
+                "is_hub": bool(body.get("hub")),
             })
             req = str(body.get("awake_req", "") or "")
             if req in mm.AWAKE or req == "group":
                 n["awake"] = "" if req == "group" else req  # chosen in setup; the PC sends it once
             pc_mode, pc_awake, pc_eff = n.get("mode", ""), n.get("awake", ""), n.get("efficient", "")
+            pc_auto = n.get("autostart", "")
         if new:
             self.event("join", "%s joined the dig!" % n["name"])
         if stats and (stats.get("shares_good") or 0) > 0 and not self.first_share:
@@ -168,7 +171,7 @@ class Hub:
             self.event("share", "First share found by %s! The potato cracks." % n["name"])
         self.save()
         return {"mining": self.mining, "group": self.group_settings(), "group_name": self.cfg["GROUP_NAME"],
-                "name": name, "mode": pc_mode, "awake": pc_awake, "efficient": pc_eff}
+                "name": name, "mode": pc_mode, "awake": pc_awake, "efficient": pc_eff, "autostart": pc_auto}
 
     def old_key(self, node_id):
         """A PC we know still uses the group's previous key (the hub was set up
@@ -259,6 +262,8 @@ class Hub:
                 "mined": n.get("mined", 0.0),
                 "efficient": bool(n.get("efficient_now")), "pc_efficient": n.get("efficient", ""),
                 "tuning": bool(online and n.get("tuning")),
+                "hub": bool(n.get("is_hub")), "autostart": n.get("autostart_now"),
+                "pc_autostart": n.get("autostart", ""),
                 "mem_mb": st.get("mem_mb", 0), "rx": st.get("rx", ""), "hugepages": st.get("hugepages"),
             })
             nd = nodes[-1]
@@ -278,6 +283,7 @@ class Hub:
             "mode": self.cfg.get("MODE") or "",
             "awake": self.cfg.get("AWAKE") or "",
             "efficient": self.cfg.get("EFFICIENT") == "1",
+            "autostart": self.cfg.get("AUTOSTART") != "0",
             "group": self.cfg["GROUP_NAME"], "mining": self.mining, "nodes": nodes, "total": total,
             "online": sum(1 for n in nodes if n["online"]),
             "wallet": self.masked_wallet(), "pool": self.cfg["POOL_URL"], "wallet_set": bool(self.cfg["WALLET"]),
@@ -425,6 +431,27 @@ class Hub:
                     for n in self.nodes.values():
                         n.pop("efficient", None)
                 self.event("power", "All PCs: save electricity %s" % ("on" if eff == "1" else "off"))
+        if "autostart" in body:
+            auto = body.get("autostart")
+            auto = {True: "1", False: "0", None: "", "true": "1", "on": "1", "false": "0", "off": "0"}.get(auto, str(auto))
+            if auto not in ("1", "0", ""):
+                return {"error": "use on or off"}
+            node = body.get("node")
+            if node:
+                with self.lock:
+                    if str(node) not in self.nodes:
+                        return {"error": "unknown PC"}
+                    self.nodes[str(node)]["autostart"] = auto
+                    name = self.nodes[str(node)].get("name", "a PC")
+                self.event("power", "%s: start when it turns on: %s" % (name, {"1": "on", "0": "off"}.get(auto, "as the group")))
+            else:  # the group setting is for the joined PCs; the hub keeps its own
+                mm.save_values(mm.CONF, {"AUTOSTART": "0" if auto == "0" else ""})
+                self.reload()
+                with self.lock:
+                    for n in self.nodes.values():
+                        if not n.get("is_hub"):
+                            n.pop("autostart", None)
+                self.event("power", "Joined PCs %s when they turn on" % ("start mining" if auto != "0" else "no longer start"))
         if "power_price" in body:
             try:
                 price = float(str(body.get("power_price") or "0").replace(",", "."))
@@ -667,6 +694,7 @@ class Agent:
     def __init__(self, hub=None):
         self.hub = hub
         self.proc = None
+        self.boot_start, self.boot_want, self.boot_checked = None, None, 0.0
         self.caffeinate = None
         self.config_hash = None
         self.fails = 0
@@ -883,6 +911,26 @@ class Agent:
                 pass
         self.keep_awake(laptop)
 
+    def set_autostart(self, want):
+        """Start when the PC turns on: switch the service's boot trigger to match the hub's
+        setting. Looked at again every 30 minutes, because 'monmine start' or an update
+        can switch it back on."""
+        if os.environ.get("MONMINE_NO_BOOTSTART"):
+            return
+        now = time.time()
+        if want == self.boot_want and now - self.boot_checked < 1800:
+            return
+        self.boot_want, self.boot_checked = want, now
+        state = mm.boot_start_get()
+        if state is None or state == want:
+            self.boot_start = state
+            return
+        self.boot_start = mm.boot_start_set(want)
+        if self.boot_start == want:
+            log("start when the PC turns on: %s" % ("yes" if want else "no (mines until the PC restarts)"))
+        else:
+            log("couldn't change whether MONMINE starts when the PC turns on")
+
     def keep_awake(self, laptop=False):
         """Hold off sleep while this process runs, as the setting allows."""
         want = self.awake
@@ -1011,6 +1059,7 @@ class Agent:
         laptop = cfg.get("LAPTOP") == "1"
         prev = mm.read_json(mm.STATE_FILE, {}) or {}
         self.set_awake(mm.resolve_awake(prev.get("group"), prev.get("pc_awake", "")), laptop)
+        self.set_autostart(mm.autostart_on(prev.get("group"), prev.get("pc_autostart", ""), cfg["ROLE"] == "hub"))
         on_batt = laptop and mm.on_battery()
         self.battery = on_batt and not (self.awake == "always" and self.battery_ok())
         if self.battery:
@@ -1025,6 +1074,7 @@ class Agent:
             "laptop": laptop, "battery": self.battery, "latest": self.latest,
             "mode_now": self.mode_now, "awake": self.awake, "power_w": round(self.power_w, 1), "power_src": self.power_src,
             "efficient": self.efficient, "tuning": bool(self.autotune.state),
+            "autostart": self.boot_start, "hub": cfg["ROLE"] == "hub",
         }
         awake_want = mm.read_conf_file(mm.LOCAL_CONF).get("AWAKE_WANT", "")
         if awake_want:
@@ -1044,7 +1094,7 @@ class Agent:
                 cfg["WORKER_NAME"] = reply["name"]
             state = {"mining": reply["mining"], "group": reply["group"], "at": time.time(),
                      "pc_mode": reply.get("mode", ""), "pc_awake": reply.get("awake", ""),
-                     "pc_efficient": reply.get("efficient", "")}
+                     "pc_efficient": reply.get("efficient", ""), "pc_autostart": reply.get("autostart", "")}
             mm.write_json(mm.STATE_FILE, state)
             if awake_want:  # the hub has it now (or the PC already had its own setting)
                 mm.save_values(mm.LOCAL_CONF, {"AWAKE_WANT": ""})
@@ -1197,7 +1247,7 @@ PAGE = r"""<!DOCTYPE html>
 <style>
  :root{--bg:#0e1014;--card:#171a21;--line:#252a33;--fg:#e8eaed;--mut:#8b919c;--acc:#f26822;--ok:#3ccf7a;--bad:#ef5350;--warn:#e0b341}
  *{box-sizing:border-box} body{margin:0;font:15px/1.45 -apple-system,system-ui,Segoe UI,sans-serif;background:var(--bg);color:var(--fg)}
- main{max-width:1040px;margin:0 auto;padding:24px 20px}
+ main{max-width:1180px;margin:0 auto;padding:24px 20px}
  header{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
  h1{margin:0;font-size:24px;letter-spacing:.5px} h1 span{color:var(--acc)} .mut{color:var(--mut)}
  #scene{display:block;width:100%;image-rendering:pixelated;background:#101318;border-radius:12px;margin:16px 0 6px}
@@ -1225,6 +1275,30 @@ PAGE = r"""<!DOCTYPE html>
  .pw b{color:#5fd7d7} #pl{margin:-6px 0 14px} .good{color:var(--ok)} .loss{color:var(--bad)}
  #ecard{background:var(--card);border-radius:12px;padding:12px 16px;margin:0 0 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
  #ecard input{width:110px;font:15px/1.4 -apple-system,system-ui,sans-serif;letter-spacing:0;margin:0;padding:8px;text-align:left} #ecard #ecur{width:80px}
+ .ctl{margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+ .ctl label small{display:block} .chk{display:flex;flex-direction:column;align-items:center;gap:4px;max-width:120px;text-align:center}
+ input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--acc)}
+ .boot{display:flex;gap:6px;align-items:center;margin-top:6px;color:var(--mut);font-size:12px;line-height:1.2}
+ td.nm{min-width:150px} td select{max-width:150px} td.full{min-width:110px}
+ @media (max-width:640px){
+  main{padding:16px 14px} h1{font-size:21px} header>div:first-child{width:100%}
+  .ctl{margin:4px 0 0;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .ctl select{width:100%;min-height:44px}
+  .chk{grid-column:1/-1;flex-direction:row;justify-content:space-between;max-width:none;text-align:left;background:var(--card);border-radius:10px;padding:12px 14px}
+  .chk small{font-size:15px;color:var(--fg)} input[type=checkbox]{width:24px;height:24px}
+  #toggle{grid-column:1/-1;min-height:48px;font-size:16px}
+  #scene{margin:12px 0 4px}
+  .mined b{font-size:22px;word-break:break-all}
+  .kpis{grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 16px} .kpi{padding:12px} .kpi b{font-size:18px} .kpi .mut{font-size:13px}
+  #ecard input{flex:1;min-width:0;min-height:44px} #ecard span{width:100%} #ecard button{min-height:44px} #emsg{width:100%}
+  table,tbody{display:block;background:none} thead{display:none}
+  tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 14px;background:var(--card);border-radius:12px;padding:14px;margin:0 0 12px}
+  td{display:block;padding:0;border:0;text-align:left} td.r{text-align:left}
+  td[data-l]::before{content:attr(data-l);display:block;color:var(--mut);font-size:12px}
+  td.nm,td.full,td.wide{grid-column:1/-1} td.nm{font-size:16px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  td select{width:100%;max-width:none;min-height:44px} td.nm,td.full{min-width:0} .boot{font-size:15px;margin-top:10px}
+  #wcard button,#login button{width:100%;min-height:48px} #login{margin:8vh 14px}
+ }
  #toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--acc);color:#fff;padding:10px 18px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .4s}
 </style></head><body>
 <div id="toast"></div>
@@ -1233,11 +1307,13 @@ PAGE = r"""<!DOCTYPE html>
 <main id="app" hidden>
 <header><div><h1><span>MONMINE</span> <span id="gname" style="color:var(--fg)"></span></h1>
 <div class="mut" id="sub">loading…</div></div>
-<div style="margin-left:auto;display:flex;gap:8px;align-items:center"><label class="mut"><small>Mode for all PCs</small>
+<div class="ctl"><label class="mut sel"><small>Mode for all PCs</small>
 <select id="gmode" onchange="setMode(null,this.value)"></select></label>
-<label class="mut"><small>Stay awake</small>
+<label class="mut sel"><small>Stay awake</small>
 <select id="gawake" onchange="setAwake(null,this.value)"></select></label>
-<label class="mut" title="Most hashes per watt instead of the most hashes"><small>Save electricity</small><br><input type="checkbox" id="geff" onchange="setEff(this.checked)"></label><button id="toggle" onclick="toggle()">…</button></div></header>
+<label class="mut chk" title="Most hashes per watt instead of the most hashes"><small>Save electricity</small><input type="checkbox" id="geff" onchange="setEff(this.checked)"></label>
+<label class="mut chk" title="Joined PCs start mining by themselves when they are switched on"><small>Start PCs when they turn on</small><input type="checkbox" id="gauto" onchange="setAuto(null,this.checked)"></label>
+<button id="toggle" onclick="toggle()">…</button></div></header>
 <div id="ubanner" hidden><span id="utext"></span> <button id="ubtn" onclick="updateAll()">Update all PCs</button></div>
 <div id="wcard" hidden>
  <h2>Connect your Monero wallet</h2>
@@ -1267,7 +1343,7 @@ PAGE = r"""<!DOCTYPE html>
 <div id="ecard"><span>Electricity price per kWh</span><input id="eprice" inputmode="decimal" placeholder="e.g. 8">
 <input id="ecur" maxlength="5" placeholder="USD"><button class="sec" onclick="setPrice()">Save</button><small class="mut" id="emsg"></small></div>
 <table><thead><tr><th>PC</th><th class="r">Now</th><th class="r">15 min</th>
-<th class="r">Shares</th><th class="r">Power</th><th class="r" title="hashes per watt (measured power only)">H/W</th><th>Mode</th><th>Stay awake</th><th class="r">Uptime</th><th>CPU</th></tr></thead><tbody id="rows"></tbody></table>
+<th class="r">Shares</th><th class="r">Power</th><th class="r" title="hashes per watt (measured power only)">H/W</th><th class="r">Uptime</th><th>Mode</th><th>Stay awake</th><th>CPU</th></tr></thead><tbody id="rows"></tbody></table>
 <p class="mut"><small>Refreshes every 5 s. Pool balance updates every few minutes. <a href="https://github.com/ArhaanDev24/MONMINE/blob/HEAD/docs/SETUP.md" target="_blank" rel="noopener" style="color:var(--mut)">step-by-step guide</a> · <a href="#" style="color:var(--mut)" onclick="localStorage.removeItem('mmkey');location.reload()">sign out</a></small></p>
 </main><script>
 const $=id=>document.getElementById(id);
@@ -1304,6 +1380,8 @@ async function setAwake(node,v){const j=await api('api/control',node?{awake:v,no
  toast(j.error?'✗ '+j.error:v==='always'?'✓ Saved: these PCs now mine until they are switched off (laptops too, lid closed and on battery)':'✓ Saved: the PCs change their sleep settings within ~15 seconds');tick()}
 async function setEff(on){const j=await api('api/control',{efficient:on?'1':'0'});
  toast(j.error?'✗ '+j.error:on?'✓ Save electricity on: each PC uses its most efficient thread count':'✓ Save electricity off: every PC mines for the most XMR');tick()}
+async function setAuto(node,on){const j=await api('api/control',node?{autostart:on?'1':'0',node:node}:{autostart:on?'1':'0'});
+ toast(j.error?'✗ '+j.error:on?'✓ '+(node?'This PC starts':'Joined PCs start')+' mining by themselves when they turn on':'✓ '+(node?'This PC':'Joined PCs')+' won\'t start by themselves: they mine until they restart');tick()}
 async function setPrice(){const j=await api('api/control',{power_price:$('eprice').value.trim()||'0',currency:$('ecur').value.trim()||'USD'});
  $('emsg').textContent=j.error?'✗ '+j.error:'✓ saved';$('emsg').style.color=j.error?'var(--bad)':'var(--ok)';tick()}
 async function toggle(){if(data.mining&&!confirm('Stop mining on ALL PCs in the group?'))return;await api('api/control',{mining:!data.mining});tick()}
@@ -1355,19 +1433,21 @@ async function tick(){
    if(!$('eprice').value&&p.price_set&&p.cost_day!=null&&p.kwh_day)$('eprice').value=+(p.cost_day/p.kwh_day).toFixed(4);
    if(!$('ecur').value)$('ecur').value=cur}
   if(document.activeElement!==$('geff'))$('geff').checked=!!d.efficient;
+  if(document.activeElement!==$('gauto'))$('gauto').checked=d.autostart!==false;
   if(document.activeElement!==$('gawake'))$('gawake').innerHTML=awakeSel(null,d.awake||'plugged','').replace(/^<select[^>]*>|<\/select>$/g,'');
   if(document.activeElement!==$('gmode'))$('gmode').innerHTML=modeSel(null,ALWAYS(d.mode,d.awake),'Automatic').replace(/^<select[^>]*>|<\/select>$/g,'');
   const busy=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#rows');
   if(!busy)$('rows').innerHTML=d.nodes.map(n=>{const cls=!n.online?'off':n.mining?'on':'pause';
-   return `<tr><td><span class="dot ${cls}"></span>${esc(n.name)} <small>${esc(n.os)}${n.laptop?' · laptop':''} · v${esc(n.version||'?')}</small><br><small>${n.battery?'🔋 ':''}${esc(n.status)}</small></td>
-   <td class="r">${hr(n.hashrate[0])}</td><td class="r">${hr(n.hashrate[2])}</td>
-   <td class="r">${n.shares_good} / ${n.shares_total}</td>
-   <td class="r">${n.power_w?(n.power_src==='measured'?'':'~')+watts(n.power_w)+'<br><small>'+(n.kwh_day||0).toFixed(2)+' kWh/day</small>':'–'}</td>
-   <td class="r">${n.hpw?Math.round(n.hpw):'–'}</td>
-   <td>${modeSel(n.id,ALWAYS(n.pc_mode,n.pc_awake),'Group ('+(MODES.find(m=>m[0]===d.mode)||['','Automatic'])[1]+')')}${n.mode_now&&n.mode==='night'?'<br><small>'+(n.mode_now==='full'?'full speed now':'eco now')+'</small>':''}</td>
-   <td>${awakeSel(n.id,n.pc_awake||'','Same as group')}</td>
-   <td class="r">${n.online?up(n.uptime):'–'}</td>
-   <td><small>${esc(n.cpu)}${n.threads?' · '+n.threads+' thr':''}</small></td></tr>`}).join('');
+   const boot=n.hub?(n.pc_autostart!=='0'):(n.pc_autostart?n.pc_autostart==='1':d.autostart!==false);
+   return `<tr><td class="nm"><span class="dot ${cls}"></span>${esc(n.name)} <small>${esc(n.os)}${n.laptop?' · laptop':''} · v${esc(n.version||'?')}</small><br><small>${n.battery?'🔋 ':''}${esc(n.status)}</small></td>
+   <td class="r" data-l="Now">${hr(n.hashrate[0])}</td><td class="r" data-l="15 min">${hr(n.hashrate[2])}</td>
+   <td class="r" data-l="Shares">${n.shares_good} / ${n.shares_total}</td>
+   <td class="r" data-l="Power">${n.power_w?(n.power_src==='measured'?'':'~')+watts(n.power_w)+'<br><small>'+(n.kwh_day||0).toFixed(2)+' kWh/day</small>':'–'}</td>
+   <td class="r" data-l="H/W">${n.hpw?Math.round(n.hpw):'–'}</td>
+   <td class="r" data-l="Uptime">${n.online?up(n.uptime):'–'}</td>
+   <td class="wide" data-l="Mode">${modeSel(n.id,ALWAYS(n.pc_mode,n.pc_awake),'Group ('+(MODES.find(m=>m[0]===d.mode)||['','Automatic'])[1]+')')}${n.mode_now&&n.mode==='night'?'<br><small>'+(n.mode_now==='full'?'full speed now':'eco now')+'</small>':''}</td>
+   <td class="wide" data-l="Stay awake">${awakeSel(n.id,n.pc_awake||'','Same as group')}<label class="boot"><input type="checkbox" ${boot?'checked':''} onchange="setAuto('${esc(n.id)}',this.checked)">${n.hub?'hub starts':'starts'} when PC turns on</label></td>
+   <td class="full"><small>${esc(n.cpu)}${n.threads?' · '+n.threads+' thr':''}</small></td></tr>`}).join('');
  }catch(e){if(e===401){localStorage.removeItem('mmkey');key=null;$('app').hidden=true;$('login').hidden=false}else $('sub').textContent='hub unreachable: '+e}
 }
 // live counter: the hub's total, ticking along at the group's current rate between refreshes

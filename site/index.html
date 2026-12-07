@@ -61,6 +61,7 @@ code { font-family: var(--mono); font-size: .8em; background: #e6dcc3; color: va
 .hud .bar { flex: 1; height: 14px; background: var(--dark2); box-shadow: 0 0 0 3px var(--ldim); max-width: 220px; margin-left: auto; position: relative; }
 .hud .bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: repeating-linear-gradient(90deg, var(--coin) 0 10px, #b0470f 10px 12px); transition: width .2s steps(6); }
 .hud nav { display: flex; gap: 18px; }
+.hud .hud-guide { display: none; font: 400 14px/1 var(--pixel); color: var(--ink); background: var(--coin); text-decoration: none; padding: 9px 12px; box-shadow: inset -3px -3px 0 0 #b0470f; white-space: nowrap; }
 .hud nav a { font: 400 15px/1 var(--pixel); color: var(--light); text-decoration: none; padding-left: 16px; position: relative; }
 .hud nav a::before { content: "▶"; position: absolute; left: 0; font-size: 11px; top: 1px; color: var(--coin); opacity: 0; }
 .hud nav a:hover::before, .hud nav a.on::before { opacity: 1; }
@@ -86,7 +87,7 @@ code { font-family: var(--mono); font-size: .8em; background: #e6dcc3; color: va
 .tabs button { flex: 1; font: 400 15px/1 var(--pixel); color: #a79f8d; background: transparent; border: none; box-shadow: 0 0 0 3px #4a453c; padding: 11px 8px; cursor: pointer; }
 .tabs button[aria-selected="true"] { color: var(--ink); background: var(--light); box-shadow: 0 0 0 3px var(--light); }
 .cmd { display: flex; flex-direction: column; gap: 14px; }
-.cmd code { display: block; background: var(--dark2); color: #fff; font-size: 15.5px; line-height: 1.5; padding: 16px 16px; overflow-wrap: anywhere; box-shadow: inset 0 0 0 2px #4a453c; }
+.cmd code { display: block; background: var(--dark2); color: #fff; font-size: 15.5px; line-height: 1.5; padding: 16px 16px; overflow-wrap: break-word; box-shadow: inset 0 0 0 2px #4a453c; }
 .cmd code::before { content: "$ "; color: var(--coin); }
 .cmd.win code::before { content: "> "; }
 .copy { width: 100%; }
@@ -189,6 +190,7 @@ h2 { font: 700 clamp(34px, 5vw, 56px)/1 var(--pixel); margin: 0; text-shadow: 3p
 
 /* screenshots */
 .shots { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 44px; align-items: start; }
+.shots figure + figure { max-width: 330px; justify-self: center; width: 100%; }
 .shots figure { margin: 0; padding: 10px; }
 .shots img { width: 100%; height: auto; display: block; }
 .shots figcaption { font: 400 13px/1.4 var(--pixel); color: var(--dim); margin: 14px 4px 4px; }
@@ -233,6 +235,7 @@ footer p { margin: 0; max-width: 46em; }
 }
 @media (max-width: 1180px) {
   .hud nav { display: none; }
+  .hud .hud-guide { display: inline-block; }
   .hud .bar { margin-left: auto; }
 }
 @media (max-width: 960px) {
@@ -276,6 +279,17 @@ footer p { margin: 0; max-width: 46em; }
   .faq { padding: 4px 16px; }
   .install { padding: 18px 16px 16px; }
   .cmd code { font-size: 14px; }
+  .hud .stat.xmr { font-size: 13px; } .hud .stat .lbl { display: none; }
+  .hud .logo { font-size: 19px; }
+  .hud .hud-guide { font-size: 12px; padding: 8px 9px; }
+  .tabs button { min-height: 44px; }
+  .free a { display: inline-block; padding: 10px 0; }
+  .sub a { display: inline-block; padding: 6px 0; }
+  .dots { gap: 6px; }
+  .dots button { width: 18px; height: 18px; margin: 13px 6px; position: relative; }
+  .dots button::after { content: ""; position: absolute; inset: -13px -6px; }
+  .slides .arrow { padding: 14px 18px; font-size: 26px; min-width: 48px; min-height: 48px; }
+  .mini { min-height: 40px; min-width: 70px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; } .how::after { animation: none; }
@@ -290,8 +304,9 @@ footer p { margin: 0; max-width: 46em; }
     <a class="logo" href="#top">MON<span>MINE</span></a>
     <span class="stat stg" id="hud-stage">STAGE 0 · TITLE</span>
     <span class="stat pcs">PCS <b class="g" id="hud-pcs">0/6</b></span>
-    <span class="stat">MINED <b id="hud-xmr">0.00000000</b></span>
+    <span class="stat xmr"><span class="lbl">MINED </span><b id="hud-xmr">0.00000000</b></span>
     <div class="bar" aria-hidden="true"><i id="hud-bar"></i></div>
+    <a class="hud-guide" href="https://github.com/ArhaanDev24/MONMINE/blob/HEAD/docs/SETUP.md">GUIDE</a>
     <nav><a href="#how">Quests</a><a href="#modes">Modes</a><a href="#cost">Stats</a><a href="#help">Help</a><a href="https://github.com/ArhaanDev24/MONMINE/blob/HEAD/docs/SETUP.md">Guide</a></nav>
   </div>
 </div>
@@ -441,7 +456,7 @@ footer p { margin: 0; max-width: 46em; }
     <p class="sub">In the terminal, or on your phone.</p>
     <div class="shots">
       <figure class="px"><img src="img/terminal-dashboard.png" alt="Terminal dashboard: miners dig at a potato; a live mined counter, hashrate, power, cost and earnings; a table of PCs." width="2006" height="1016" loading="lazy"><figcaption>► Type monmine → Dashboard</figcaption></figure>
-      <figure class="px"><img src="img/web-dashboard.png" alt="Web dashboard on the hub with the mined counter and every PC, its mode and stay-awake setting." width="2600" height="2926" loading="lazy"><figcaption>► Open the hub's address on your phone</figcaption></figure>
+      <figure class="px"><img src="img/web-dashboard.png" alt="Web dashboard on a phone: mode, stay awake, save electricity, start when PCs turn on, the miners and the mined counter." width="780" height="1560" loading="lazy"><figcaption>► Open the hub's address on your phone</figcaption></figure>
     </div>
   </div>
 </section>
@@ -469,6 +484,7 @@ footer p { margin: 0; max-width: 46em; }
           <li><code id="cmd4">monmine code</code><span>Show the PIN to add another PC</span><button class="mini" data-copy="cmd4" type="button" aria-label="Copy monmine code">Copy</button></li>
           <li><code id="cmd5">monmine mode eco</code><span>Mining mode: full, balanced, eco, night or always</span><button class="mini" data-copy="cmd5" type="button" aria-label="Copy monmine mode eco">Copy</button></li>
           <li><code id="cmd6">monmine awake always</code><span>Mine until the PC is switched off (plugged / off to allow sleep)</span><button class="mini" data-copy="cmd6" type="button" aria-label="Copy monmine awake always">Copy</button></li>
+          <li><code id="cmda">monmine autostart on</code><span>Start mining when the PC turns on (on by default; <code>off</code> to stop that)</span><button class="mini" data-copy="cmda" type="button" aria-label="Copy monmine autostart on">Copy</button></li>
           <li><code id="cmd7">monmine power</code><span>Electricity use and cost; set your price</span><button class="mini" data-copy="cmd7" type="button" aria-label="Copy monmine power">Copy</button></li>
           <li><code id="cmd8">monmine group stop</code><span>Stop all PCs (group start to start again)</span><button class="mini" data-copy="cmd8" type="button" aria-label="Copy monmine group stop">Copy</button></li>
           <li><code id="cmd9">monmine stop</code><span>Stop this PC only (monmine start to resume)</span><button class="mini" data-copy="cmd9" type="button" aria-label="Copy monmine stop">Copy</button></li>
@@ -515,9 +531,10 @@ const $ = id => document.getElementById(id);
 // ── install commands: use this site's own address once it's live ─────────────
 const live = /^https?:$/.test(location.protocol) && !/^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(location.hostname);
 const base = live ? location.origin : "https://monmine.vercel.app";
-$("c-unix").textContent = "curl -fsSL " + base + "/install.sh | bash";
-$("c-win").textContent = "irm " + base + "/install.ps1 | iex";
-$("c2-unix").textContent = $("c-unix").textContent; $("c2-win").textContent = $("c-win").textContent;
+// a <wbr> lets a narrow screen wrap after the address, never inside "install.sh"
+function setCmd(id, pre, file) { $(id).replaceChildren(pre + base + "/", document.createElement("wbr"), file); }
+setCmd("c-unix", "curl -fsSL ", "install.sh | bash"); setCmd("c2-unix", "curl -fsSL ", "install.sh | bash");
+setCmd("c-win", "irm ", "install.ps1 | iex"); setCmd("c2-win", "irm ", "install.ps1 | iex");
 const tabs = [["t-unix", "p-unix"], ["t-win", "p-win"]];
 function pick(id) { tabs.forEach(([t, p]) => { const on = t === id; $(t).setAttribute("aria-selected", on); $(p).hidden = !on; }); }
 tabs.forEach(([t]) => $(t).addEventListener("click", () => pick(t)));

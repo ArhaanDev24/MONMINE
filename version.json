@@ -1,13 +1,12 @@
 {
-  "version": "3.7.1",
+  "version": "3.7.2",
   "date": "2026-12-07",
   "xmrig": "v6.27.0",
   "notes": [
+    "Start when the PC turns on: a setting on the hub for the joined PCs, and one for the hub itself (monmine autostart)",
+    "Web dashboard works properly on phones: big buttons, one card per PC",
+    "Guide in the terminal: clearer layout (monmine guide)",
     "New step-by-step guide: press H in setup or the menu, or type 'monmine guide' (also on the website and the web dashboard)",
-    "'Add another PC' now shows the one-line install command for Mac, Linux and Windows",
-    "Each PC finds its fastest thread count by itself while it mines (and 'monmine tune' shows before -> after)",
-    "Save electricity switch: most hashes per watt instead of most hashes (monmine power save on)",
-    "Smarter RAM: RandomX fast mode only when it leaves room for your apps; Linux huge pages sized to fit",
-    "Fix: the thread count and power estimate were wrong because XMRig's thread list was read from the wrong place"
+    "'Add another PC' now shows the one-line install command for Mac, Linux and Windows"
   ]
 }
