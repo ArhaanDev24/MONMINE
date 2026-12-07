@@ -32,9 +32,8 @@ irm https://monmine.vercel.app/install.ps1 | iex
 
 ## 🎮 How it works
 
-| | | |
+| 1. Install | 2. Get a PIN | 3. Add PCs |
 |:---:|:---:|:---:|
-| **1. Install** | **2. Get a PIN** | **3. Add PCs** |
 | Run the command on your first PC and paste your Monero wallet. | That PC becomes the hub and shows a 4-digit PIN. | Install on your other PCs and type the PIN. Done. |
 
 Every PC then mines by itself, keeps going after a restart and updates itself. No wallet yet? → [wallet guide](docs/WALLET.md)
@@ -50,7 +49,7 @@ Every PC then mines by itself, keeps going after a restart and updates itself. N
 
 ## 🕹 Pick a mode
 
-| Mode | |
+| Mode | Best for |
 |---|---|
 | 🚀 **Full speed** | for PCs that only mine |
 | ⚖️ **Balanced** | mine and still use the PC |
@@ -70,7 +69,7 @@ Change it any time: `monmine mode eco`, the menu, or your phone.
 
 ## ⌨️ Commands
 
-| | |
+| Command | What it does |
 |---|---|
 | `monmine` | open the menu |
 | `monmine dashboard` | watch every PC mine, live |
