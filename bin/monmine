@@ -302,7 +302,12 @@ set_hugepages() { # reserve as many 2 MB huge pages as XMRig can use (RandomX mo
   pages="$(as_root python3 -c 'import sys; sys.path.insert(0,"'"$MONMINE_HOME"'/lib"); import mm; c=mm.load(); print(mm.hugepages_wanted(mm.rx_mode(c, refresh=True), mm.base_threads(c) or mm.cpu_topology()["logical"]))' 2>/dev/null)"
   [ "${pages:-0}" -gt 0 ] 2>/dev/null || pages=1168
   # remember what the PC had before MONMINE, so 'monmine remove' can put it back
-  [ -f "$RUN_DIR/hugepages.orig" ] || { mkdir -p "$RUN_DIR"; cat /proc/sys/vm/nr_hugepages > "$RUN_DIR/hugepages.orig" 2>/dev/null || true; }
+  # (an older MONMINE already set it: then the PC's own value was the kernel default, 0)
+  if [ ! -f "$RUN_DIR/hugepages.orig" ]; then
+    mkdir -p "$RUN_DIR"
+    if [ -f /etc/sysctl.d/90-monmine.conf ]; then echo 0 > "$RUN_DIR/hugepages.orig"
+    else cat /proc/sys/vm/nr_hugepages > "$RUN_DIR/hugepages.orig" 2>/dev/null || true; fi
+  fi
   printf 'vm.nr_hugepages = %s\n' "$pages" | as_root tee /etc/sysctl.d/90-monmine.conf >/dev/null
   as_root sysctl -q -p /etc/sysctl.d/90-monmine.conf >/dev/null 2>&1 || true
   got="$(cat /proc/sys/vm/nr_hugepages 2>/dev/null || echo 0)"
