@@ -142,7 +142,7 @@ h2 { font: 700 clamp(34px, 5vw, 56px)/1 var(--pixel); margin: 0; text-shadow: 3p
 /* feature slideshow */
 .slides { margin-top: 80px; }
 .slides .track { min-height: 200px; display: grid; }
-.slide { display: grid; grid-template-columns: auto 1fr; gap: 34px; align-items: center; padding: 32px 36px; animation: slidein .3s steps(4); }
+.slide { display: grid; grid-template-columns: auto 1fr; gap: 34px; align-items: center; padding: 32px 36px; animation: slidein .18s ease-out; }
 .slide[hidden] { display: none; }
 .slide canvas { width: 132px; height: 132px; image-rendering: pixelated; image-rendering: crisp-edges; box-shadow: 0 0 0 4px var(--ink); }
 .slide h3 { font: 700 28px/1.1 var(--pixel); margin: 0 0 10px; color: var(--coin); }
@@ -628,7 +628,7 @@ document.querySelectorAll("canvas[data-art]").forEach(c => ART[c.dataset.art](c.
     slides.forEach((s, k) => { s.hidden = k !== cur; });
     [...dots.children].forEach((d, k) => d.setAttribute("aria-current", k === cur));
   }
-  function restart() { clearInterval(timer); if (!reduce) timer = setInterval(() => show(cur + 1), 5500); }
+  function restart() { clearInterval(timer); if (!reduce) timer = setInterval(() => show(cur + 1), 3200); }
   $("sl-prev").addEventListener("click", () => { show(cur - 1); restart(); });
   $("sl-next").addEventListener("click", () => { show(cur + 1); restart(); });
   const box = $("slides");
