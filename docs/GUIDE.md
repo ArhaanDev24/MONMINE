@@ -120,8 +120,9 @@ MONMINE detects laptops by itself and sets them up so the laptop stays usable:
 - **Speed:**
   - Macs and Linux compile XMRig for their own CPU, with a 0% dev fee.
   - Linux and Windows get huge pages and MSR tweaks.
-  - `monmine tune` benchmarks each PC to find its best thread count.
-  - PCs with less than 3.5 GB of RAM switch to RandomX light mode by themselves.
+  - **Auto-tune:** in its first half hour of mining (and after an XMRig update), each PC tries a few thread counts while it keeps mining, and keeps the fastest. `monmine tune` runs a full benchmark by hand (mining pauses for a few minutes) and shows before → after.
+  - **RAM:** RandomX fast mode (about twice the hashrate) needs 2.3 GB. MONMINE uses it only when that still leaves room for your apps, and switches to light mode if the PC runs short of memory.
+  - **Huge pages (Linux):** reserved to fit the RandomX mode and thread count, not a fixed amount. `monmine remove` puts the old value back.
 
 ## Commands
 
@@ -137,11 +138,11 @@ You rarely need these, because the menu does everything.
 | `monmine start` / `stop` | This PC only (`stop` stays off after a reboot) |
 | `monmine code` | Show the group PIN and how to join |
 | `monmine wallet` | Change the group's wallet or pool (on the hub) |
-| `monmine tune` | Find the fastest thread count for this PC |
+| `monmine tune` [sec\|quick] | Benchmark this PC: fastest and most efficient thread counts (MONMINE also does this by itself) |
 | `monmine logs` / `update` | Miner log / update MONMINE |
 | `monmine uninstall` | Remove the background service, keep the folder and settings |
 | `monmine mode` [full\|balanced\|eco\|night\|always] | Mining mode for this PC (no argument: choose for all PCs or one) |
-| `monmine power` | Electricity use and cost; set your price per kWh |
+| `monmine power` [save on\|off] | Electricity use and cost; *Save electricity* on or off |
 | `monmine awake` [always\|plugged\|off] | Stay awake: mine until switched off, only while plugged in, or let the PC sleep |
 | `monmine remove` | **Delete MONMINE completely** from this PC (asks you to type DELETE) |
 | `monmine defender` | Windows: open Windows Security to allow the miner |
@@ -206,6 +207,8 @@ The dashboard (terminal and web) shows a live counter of the Monero your group h
 ## Electricity
 
 MONMINE shows how much power each PC uses while mining, the energy per day, and with your electricity price what it costs and whether mining pays off. Look in the dashboard, under **`monmine` → [E] Electricity**, or run `monmine power`.
+
+**Save electricity** (off by default) makes each PC mine with the thread count that gives the most hashes per watt in its benchmark, as long as that keeps at least 85% of its best hashrate. Turn it on with `monmine power save on`, in [E] Electricity, or with the checkbox on the web dashboard. Where the power is measured, a PC that gets much less efficient (usually from heat) steps down one thread count. The **H/W** column (hashes per watt) is only shown for measured power.
 
 - **Measured** on Macs (`powermetrics`) and most Linux PCs (RAPL), because the background service may read the CPU's power sensors.
 - **Estimated** elsewhere (Windows), from the CPU model and how many threads mine. Estimated values show a `~`.

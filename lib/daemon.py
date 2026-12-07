@@ -27,13 +27,14 @@ from socketserver import ThreadingMixIn
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mm  # noqa: E402
 import pixel  # noqa: E402
+import tune  # noqa: E402
 
 CHECKIN_EVERY = 15
 NODE_TIMEOUT = 60        # a node is "offline" after this many seconds without a check-in
 REDISCOVER_AFTER = 120   # members look for a moved hub after this long without contact
 GROUP_KEYS = ("WALLET", "POOL_URL", "POOL_TLS", "BACKUP_POOL_URL", "BACKUP_POOL_TLS",
               "DONATE_LEVEL", "CPU_PRIORITY", "UPDATE_TO", "MODE", "POWER_PRICE", "CURRENCY",
-              "AWAKE")
+              "AWAKE", "EFFICIENT")
 UPDATE_CHECK_EVERY = 6 * 3600   # ask GitHub for a new MONMINE version this often
 UPDATE_RETRY = 1800             # a failed self-update is retried after 30 min
 # PIN guessing limits
@@ -154,11 +155,12 @@ class Hub:
                 "awake_now": str(body.get("awake", "") or "")[:10],
                 "power_w": max(0.0, min(5000.0, float(body.get("power_w") or 0))),
                 "power_src": "measured" if body.get("power_src") == "measured" else "estimated",
+                "efficient_now": bool(body.get("efficient")), "tuning": bool(body.get("tuning")),
             })
             req = str(body.get("awake_req", "") or "")
             if req in mm.AWAKE or req == "group":
                 n["awake"] = "" if req == "group" else req  # chosen in setup; the PC sends it once
-            pc_mode, pc_awake = n.get("mode", ""), n.get("awake", "")
+            pc_mode, pc_awake, pc_eff = n.get("mode", ""), n.get("awake", ""), n.get("efficient", "")
         if new:
             self.event("join", "%s joined the dig!" % n["name"])
         if stats and (stats.get("shares_good") or 0) > 0 and not self.first_share:
@@ -166,7 +168,7 @@ class Hub:
             self.event("share", "First share found by %s! The potato cracks." % n["name"])
         self.save()
         return {"mining": self.mining, "group": self.group_settings(), "group_name": self.cfg["GROUP_NAME"],
-                "name": name, "mode": pc_mode, "awake": pc_awake}
+                "name": name, "mode": pc_mode, "awake": pc_awake, "efficient": pc_eff}
 
     def old_key(self, node_id):
         """A PC we know still uses the group's previous key (the hub was set up
@@ -255,10 +257,15 @@ class Hub:
                 "awake": n.get("awake_now") or n.get("awake") or self.cfg.get("AWAKE") or "plugged",
                 "pc_awake": n.get("awake", ""),
                 "mined": n.get("mined", 0.0),
+                "efficient": bool(n.get("efficient_now")), "pc_efficient": n.get("efficient", ""),
+                "tuning": bool(online and n.get("tuning")),
+                "mem_mb": st.get("mem_mb", 0), "rx": st.get("rx", ""), "hugepages": st.get("hugepages"),
             })
             nd = nodes[-1]
             watts = n.get("power_w", 0.0) if nd["mining"] else 0.0
             nd.update(self.money(watts, nd["xmr_day"]), power_src=n.get("power_src", "estimated"))
+            # hashes per watt: only from measured power (an estimate would just restate the model)
+            nd["hpw"] = round(hr[0] / watts, 1) if watts and hr[0] and nd["power_src"] == "measured" else None
         # stable order: the PC that joined first stands closest to the potato
         nodes.sort(key=lambda n: n["first_seen"])
         for i, n in enumerate(nodes):  # distinct helmet/shirt colours in join order
@@ -270,6 +277,7 @@ class Hub:
                           price_set=bool(self.power_price()), xmr_price=self.price),
             "mode": self.cfg.get("MODE") or "",
             "awake": self.cfg.get("AWAKE") or "",
+            "efficient": self.cfg.get("EFFICIENT") == "1",
             "group": self.cfg["GROUP_NAME"], "mining": self.mining, "nodes": nodes, "total": total,
             "online": sum(1 for n in nodes if n["online"]),
             "wallet": self.masked_wallet(), "pool": self.cfg["POOL_URL"], "wallet_set": bool(self.cfg["WALLET"]),
@@ -397,6 +405,26 @@ class Hub:
                     for n in self.nodes.values():
                         n.pop("awake", None)
                 self.event("awake", "All PCs now stay awake: %s" % (label if awake else "while plugged in"))
+        if "efficient" in body:
+            eff = str(body.get("efficient") if body.get("efficient") is not None else "")
+            eff = {"true": "1", "on": "1", "false": "0", "off": "0", "True": "1", "False": "0"}.get(eff, eff)
+            if eff not in ("1", "0", ""):
+                return {"error": "use on or off"}
+            node = body.get("node")
+            if node:
+                with self.lock:
+                    if str(node) not in self.nodes:
+                        return {"error": "unknown PC"}
+                    self.nodes[str(node)]["efficient"] = eff
+                    name = self.nodes[str(node)].get("name", "a PC")
+                self.event("power", "%s: save electricity %s" % (name, {"1": "on", "0": "off"}.get(eff, "as the group")))
+            else:
+                mm.save_values(mm.CONF, {"EFFICIENT": "1" if eff == "1" else ""})
+                self.reload()
+                with self.lock:
+                    for n in self.nodes.values():
+                        n.pop("efficient", None)
+                self.event("power", "All PCs: save electricity %s" % ("on" if eff == "1" else "off"))
         if "power_price" in body:
             try:
                 price = float(str(body.get("power_price") or "0").replace(",", "."))
@@ -550,6 +578,91 @@ class Hub:
 # ═════════════════════════════════════════════════════════════════════════════
 #  AGENT
 # ═════════════════════════════════════════════════════════════════════════════
+class AutoTune:
+    """Finds this PC's best thread count while it mines: each candidate runs for a
+    few minutes (the shares still count), then the fastest is kept, and the most
+    efficient one for "Save electricity". Runs once, and again after an XMRig update."""
+    FILE = os.path.join(mm.RUN_DIR, "autotune.json")
+    WARMUP = int(os.environ.get("MONMINE_TUNE_WARMUP", "90"))    # dataset + ramp-up, not counted
+    SAMPLE = int(os.environ.get("MONMINE_TUNE_SAMPLE", "240"))   # measured per candidate
+
+    def __init__(self):
+        self.state = mm.read_json(self.FILE, None)
+
+    def needed(self, cfg):
+        if os.environ.get("MONMINE_NO_AUTOTUNE") == "1":
+            return False
+        if self.state:
+            return True
+        last = tune.last_result()
+        return not last or last.get("xmrig") != cfg.get("XMRIG_VERSION", "")
+
+    def threads(self, cfg):
+        """The thread count to mine with right now (None = auto-tune isn't running)."""
+        if not self.state:
+            cands = mm.thread_candidates(mm.cpu_topology())
+            # first the current setting, as the baseline the result must beat
+            cur = str(cfg.get("THREADS") or "")
+            first = int(cur) if cur.isdigit() else 0
+            self.state = {"cands": [first] + [c for c in cands if c != first], "idx": 0, "results": [],
+                          "samples": [], "watts": [], "since": 0, "measured": True}
+            log("auto-tune: trying %d thread settings for about %d min while mining"
+                % (len(self.state["cands"]), len(self.state["cands"]) * (self.WARMUP + self.SAMPLE + 15) // 60 + 1))
+            self.save()
+        return self.state["cands"][self.state["idx"]]
+
+    def save(self):
+        try:
+            mm.write_json(self.FILE, self.state, mode=0o644)
+        except OSError:
+            pass
+
+    def pause(self):
+        """Not at full speed right now (Eco, on battery, group paused): this candidate starts over later."""
+        if self.state and self.state["samples"]:
+            self.state.update(samples=[], watts=[], since=0)
+
+    def feed(self, started_at, stats, power_w, measured):
+        """One check-in's numbers for the running candidate. Returns True when finished."""
+        st = self.state
+        if not st or time.time() - started_at < self.WARMUP or not stats:
+            return False
+        hr = (stats.get("hashrate") or [0])[0]
+        if not hr:
+            return False
+        if not st["since"]:
+            st["since"] = time.time()
+        st["samples"].append(hr)
+        if power_w:
+            st["watts"].append(power_w)
+        st["measured"] = st["measured"] and measured
+        if time.time() - st["since"] < self.SAMPLE:
+            return False
+        sm = st["samples"][len(st["samples"]) // 4:] or st["samples"]
+        threads = stats.get("threads") or st["cands"][st["idx"]]
+        w = sum(st["watts"]) / len(st["watts"]) if st["watts"] else None
+        st["results"].append({"threads": threads, "hr": round(sum(sm) / len(sm), 1),
+                              "w": round(w, 1) if w else None, "measured": bool(measured and w),
+                              "mem_mb": stats.get("mem_mb", 0)})
+        st.update(idx=st["idx"] + 1, samples=[], watts=[], since=0)
+        if st["idx"] < len(st["cands"]):
+            self.save()
+            return False
+        results = st["results"]
+        fast, eff = tune.save_result(results, "auto-tune", baseline=results[0])
+        self.state = None
+        try:
+            os.remove(self.FILE)
+        except OSError:
+            pass
+        if fast:
+            base = results[0]["hr"]
+            log("auto-tune done: %d threads at %s%s; most efficient: %d threads"
+                % (fast["threads"], mm.fmt_hr(fast["hr"]),
+                   " (%+.0f%% vs before)" % ((fast["hr"] / base - 1) * 100) if base else "", eff["threads"]))
+        return True
+
+
 class Agent:
     def __init__(self, hub=None):
         self.hub = hub
@@ -571,6 +684,11 @@ class Agent:
         self.awake, self.awake_applied, self.awake_held = "plugged", None, None
         self.meter = mm.PowerMeter()
         self.power_w, self.power_src = 0.0, "estimated"
+        self.autotune = AutoTune()
+        self.efficient = False
+        self.eff_threads, self.eff_step_at, self.eff_log = None, 0.0, []   # Save electricity step-down
+        self.rx, self.mem_low_since, self.mem_free_since = None, 0.0, 0.0
+        self.autotune_threads = None
 
     def node_id(self):
         nid = mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID")
@@ -591,8 +709,9 @@ class Agent:
         stats = {
             "hashrate": [h or 0 for h in hr[:3]], "shares_good": res.get("shares_good", 0),
             "shares_total": res.get("shares_total", 0), "uptime": s.get("uptime", 0),
-            "threads": len((s.get("hashrate") or {}).get("threads") or []),
+            "threads": mm.xmrig_threads(cfg["API_PORT"], cfg["API_TOKEN"]),
             "pool": (s.get("connection") or {}).get("pool", ""),
+            "mem_mb": mm.miner_mem_mb(s), "hugepages": s.get("hugepages"), "rx": self.rx or "",
         }
         mm.write_json(os.path.join(mm.RUN_DIR, "local_stats.json"), dict(stats, at=time.time()), mode=0o644)
         return stats
@@ -618,8 +737,93 @@ class Agent:
             self.power_w = mm.estimate_watts(cpu, threads, laptop)
             self.power_src = "estimated"
 
-    def start_xmrig(self, cfg, group):
-        conf = mm.xmrig_config(cfg, group, self.mode_now)
+    def check_memory(self, cfg):
+        """RandomX fast mode needs 2.3 GB. Switch to light if the PC runs short of RAM for
+        10 minutes, and back to fast once there's plenty again for 30 minutes."""
+        if cfg.get("RX_MODE") in ("fast", "light"):
+            self.rx = cfg["RX_MODE"]
+            return
+        if self.rx is None:  # once per start, before XMRig holds any memory
+            self.rx = mm.rx_mode(cfg, refresh=not self.running())
+            log("RandomX %s mode (%s)" % (self.rx, mm.rx_reason() or "chosen earlier"))
+        total, avail, now = mm.ram_mb(), mm.mem_available_mb(), time.time()
+        if not total or not avail or not self.running():
+            return
+        if self.rx == "fast":
+            self.mem_free_since = 0.0
+            if avail < max(256, total * 0.04):
+                self.mem_low_since = self.mem_low_since or now
+                if now - self.mem_low_since > 600:
+                    self.set_rx("light", "the PC ran short of RAM (%d MB free): light mode leaves 2 GB for your apps" % avail)
+            else:
+                self.mem_low_since = 0.0
+        elif total >= 4000:
+            self.mem_low_since = 0.0
+            mode, why = mm.rx_choice(cfg, total, avail - 1024, running_mb=mm.RX_LIGHT_MB)
+            if mode == "fast":
+                self.mem_free_since = self.mem_free_since or now
+                if now - self.mem_free_since > 1800:
+                    self.set_rx("fast", why)
+            else:
+                self.mem_free_since = 0.0
+
+    def set_rx(self, mode, why):
+        self.rx, self.mem_low_since, self.mem_free_since = mode, 0.0, 0.0
+        mm.write_json(mm.RX_FILE, {"mode": mode, "why": why, "at": time.time()}, mode=0o644)
+        log("RandomX %s mode: %s" % (mode, why))
+
+    def watch_efficiency(self, stats):
+        """Save electricity, with measured power only: if hashes per watt stay 15% below
+        the benchmark for 30 minutes (usually heat), use the next smaller thread count
+        (at most once an hour)."""
+        if not self.efficient:
+            self.eff_threads, self.eff_log = None, []
+            return
+        if self.power_src != "measured" or not stats or not self.running() \
+                or time.time() - self.started_at < AutoTune.WARMUP or not self.power_w:
+            return
+        hr, cur, now = (stats.get("hashrate") or [0])[0], stats.get("threads") or 0, time.time()
+        if not hr or not cur:
+            return
+        self.eff_log = [(t, v) for t, v in self.eff_log if now - t < 1800] + [(now, hr / self.power_w)]
+        results = [r for r in (tune.last_result().get("results") or []) if r.get("hr") and r.get("w") and r.get("measured")]
+        bench = next((r for r in results if r["threads"] == cur), None)
+        if not bench or now - self.eff_log[0][0] < 1700 or now - self.eff_step_at < 3600:
+            return
+        avg = sum(v for _, v in self.eff_log) / len(self.eff_log)
+        if avg < 0.85 * bench["hr"] / bench["w"]:
+            lower = sorted(r["threads"] for r in results if r["threads"] < cur)
+            if lower:
+                self.eff_threads, self.eff_step_at, self.eff_log = lower[-1], now, []
+                log("save electricity: %.1f H/W is well below the benchmark's %.1f (heat?): now %d threads"
+                    % (avg, bench["hr"] / bench["w"], lower[-1]))
+
+    def top_up_hugepages(self, threads):
+        """Linux: make sure enough 2 MB huge pages are reserved for this RandomX mode and
+        thread count (only ever raises the number; 'monmine remove' resets it)."""
+        if mm.IS_WINDOWS or platform.system() == "Darwin" or not hasattr(os, "geteuid") or os.geteuid() != 0:
+            return
+        want = mm.hugepages_wanted(self.rx or "fast", threads or os.cpu_count() or 1)
+        path = "/proc/sys/vm/nr_hugepages"
+        try:
+            with open(path) as f:
+                cur = int(f.read())
+            if cur >= want:
+                return
+            with open(path, "w") as f:
+                f.write(str(want))
+            with open(path) as f:
+                got = int(f.read())
+            log("huge pages: %d of %d reserved%s" % (got, want, "" if got >= want else " (memory is fragmented; a reboot helps)"))
+            conf = "/etc/sysctl.d/90-monmine.conf"
+            if os.path.exists(conf):
+                with open(conf, "w") as f:
+                    f.write("vm.nr_hugepages = %d\n" % want)
+        except (OSError, ValueError):
+            pass
+
+    def start_xmrig(self, cfg, group, threads=None):
+        conf = mm.xmrig_config(cfg, group, self.mode_now, efficient=self.efficient, threads=threads, rx=self.rx)
         h = json.dumps(conf, sort_keys=True)
         if self.running() and h == self.config_hash:
             return
@@ -631,6 +835,7 @@ class Agent:
             return
         mm.write_json(mm.XMRIG_CONFIG, conf)
         self.config_hash = h
+        self.top_up_hugepages(len(conf["cpu"].get("rx") or []) or os.cpu_count())
         os.makedirs(mm.LOG_DIR, exist_ok=True)
         try:
             if os.path.getsize(mm.LOG_FILE) > 50 * 1024 * 1024:
@@ -819,6 +1024,7 @@ class Agent:
             "status": self.status, "stats": stats, "version": mm.VERSION,
             "laptop": laptop, "battery": self.battery, "latest": self.latest,
             "mode_now": self.mode_now, "awake": self.awake, "power_w": round(self.power_w, 1), "power_src": self.power_src,
+            "efficient": self.efficient, "tuning": bool(self.autotune.state),
         }
         awake_want = mm.read_conf_file(mm.LOCAL_CONF).get("AWAKE_WANT", "")
         if awake_want:
@@ -837,7 +1043,8 @@ class Agent:
                 mm.save_values(mm.LOCAL_CONF, {"WORKER_NAME": reply["name"]})
                 cfg["WORKER_NAME"] = reply["name"]
             state = {"mining": reply["mining"], "group": reply["group"], "at": time.time(),
-                     "pc_mode": reply.get("mode", ""), "pc_awake": reply.get("awake", "")}
+                     "pc_mode": reply.get("mode", ""), "pc_awake": reply.get("awake", ""),
+                     "pc_efficient": reply.get("efficient", "")}
             mm.write_json(mm.STATE_FILE, state)
             if awake_want:  # the hub has it now (or the PC already had its own setting)
                 mm.save_values(mm.LOCAL_CONF, {"AWAKE_WANT": ""})
@@ -888,9 +1095,30 @@ class Agent:
         elif self.running() and time.time() - self.started_at > 300:
             self.fails = 0
         self.mode, self.mode_now = mm.resolve_mode(cfg, group, state.get("pc_mode", ""))
-        self.start_xmrig(cfg, group)  # restarts XMRig only if the mode (or anything else) changed
+        self.efficient = mm.efficient_on(cfg, group, state.get("pc_efficient", ""))
+        self.check_memory(cfg)
+        threads = None
+        if self.mode_now == "full" and self.autotune.needed(cfg):
+            # measure the candidate that ran since the last check-in, then (maybe) move on
+            if self.running() and self.autotune.state and stats \
+                    and self.autotune_threads == self.autotune.threads(cfg):
+                if self.autotune.feed(self.started_at, stats, self.power_w, self.power_src == "measured"):
+                    cfg = mm.load()  # the new THREADS, so XMRig keeps running as it is
+            if self.autotune.needed(cfg):
+                threads = self.autotune.threads(cfg)
+        else:
+            self.autotune.pause()
+            self.watch_efficiency(stats)
+            if self.efficient and self.eff_threads:
+                threads = self.eff_threads
+        self.autotune_threads = threads
+        self.start_xmrig(cfg, group, threads)  # restarts XMRig only if the settings changed
         if self.running():
             how = " · %s" % mm.mode_label(self.mode, self.mode_now)
+            if self.autotune.state:
+                how += " · finding the best settings"
+            elif self.efficient:
+                how += " · saving electricity"
             self.status = ("digging" + how) if hub_ok else "digging (hub offline, using last settings)"
             if self.key_rejected:
                 self.status = "digging, but the hub doesn't recognise this PC: run 'monmine' to join again"
@@ -1008,7 +1236,8 @@ PAGE = r"""<!DOCTYPE html>
 <div style="margin-left:auto;display:flex;gap:8px;align-items:center"><label class="mut"><small>Mode for all PCs</small>
 <select id="gmode" onchange="setMode(null,this.value)"></select></label>
 <label class="mut"><small>Stay awake</small>
-<select id="gawake" onchange="setAwake(null,this.value)"></select></label><button id="toggle" onclick="toggle()">…</button></div></header>
+<select id="gawake" onchange="setAwake(null,this.value)"></select></label>
+<label class="mut" title="Most hashes per watt instead of the most hashes"><small>Save electricity</small><br><input type="checkbox" id="geff" onchange="setEff(this.checked)"></label><button id="toggle" onclick="toggle()">…</button></div></header>
 <div id="ubanner" hidden><span id="utext"></span> <button id="ubtn" onclick="updateAll()">Update all PCs</button></div>
 <div id="wcard" hidden>
  <h2>Connect your Monero wallet</h2>
@@ -1038,7 +1267,7 @@ PAGE = r"""<!DOCTYPE html>
 <div id="ecard"><span>Electricity price per kWh</span><input id="eprice" inputmode="decimal" placeholder="e.g. 8">
 <input id="ecur" maxlength="5" placeholder="USD"><button class="sec" onclick="setPrice()">Save</button><small class="mut" id="emsg"></small></div>
 <table><thead><tr><th>PC</th><th class="r">Now</th><th class="r">15 min</th>
-<th class="r">Shares</th><th class="r">Power</th><th>Mode</th><th>Stay awake</th><th class="r">Uptime</th><th>CPU</th></tr></thead><tbody id="rows"></tbody></table>
+<th class="r">Shares</th><th class="r">Power</th><th class="r" title="hashes per watt (measured power only)">H/W</th><th>Mode</th><th>Stay awake</th><th class="r">Uptime</th><th>CPU</th></tr></thead><tbody id="rows"></tbody></table>
 <p class="mut"><small>Refreshes every 5 s. Pool balance updates every few minutes. <a href="#" style="color:var(--mut)" onclick="localStorage.removeItem('mmkey');location.reload()">sign out</a></small></p>
 </main><script>
 const $=id=>document.getElementById(id);
@@ -1073,6 +1302,8 @@ function awakeSel(id,cur,auto){return `<select onchange="setAwake(${id?`'${esc(i
  (auto?`<option value=""${cur?'':' selected'}>${auto}</option>`:'')+AWAKE.map(([k,l])=>`<option value="${k}"${cur===k?' selected':''}>${l}</option>`).join('')+'</select>'}
 async function setAwake(node,v){const j=await api('api/control',node?{awake:v,node:node}:{awake:v});
  toast(j.error?'✗ '+j.error:v==='always'?'✓ Saved: these PCs now mine until they are switched off (laptops too, lid closed and on battery)':'✓ Saved: the PCs change their sleep settings within ~15 seconds');tick()}
+async function setEff(on){const j=await api('api/control',{efficient:on?'1':'0'});
+ toast(j.error?'✗ '+j.error:on?'✓ Save electricity on: each PC uses its most efficient thread count':'✓ Save electricity off: every PC mines for the most XMR');tick()}
 async function setPrice(){const j=await api('api/control',{power_price:$('eprice').value.trim()||'0',currency:$('ecur').value.trim()||'USD'});
  $('emsg').textContent=j.error?'✗ '+j.error:'✓ saved';$('emsg').style.color=j.error?'var(--bad)':'var(--ok)';tick()}
 async function toggle(){if(data.mining&&!confirm('Stop mining on ALL PCs in the group?'))return;await api('api/control',{mining:!data.mining});tick()}
@@ -1123,6 +1354,7 @@ async function tick(){
   if(document.activeElement!==$('eprice')&&document.activeElement!==$('ecur')){
    if(!$('eprice').value&&p.price_set&&p.cost_day!=null&&p.kwh_day)$('eprice').value=+(p.cost_day/p.kwh_day).toFixed(4);
    if(!$('ecur').value)$('ecur').value=cur}
+  if(document.activeElement!==$('geff'))$('geff').checked=!!d.efficient;
   if(document.activeElement!==$('gawake'))$('gawake').innerHTML=awakeSel(null,d.awake||'plugged','').replace(/^<select[^>]*>|<\/select>$/g,'');
   if(document.activeElement!==$('gmode'))$('gmode').innerHTML=modeSel(null,ALWAYS(d.mode,d.awake),'Automatic').replace(/^<select[^>]*>|<\/select>$/g,'');
   const busy=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#rows');
@@ -1131,6 +1363,7 @@ async function tick(){
    <td class="r">${hr(n.hashrate[0])}</td><td class="r">${hr(n.hashrate[2])}</td>
    <td class="r">${n.shares_good} / ${n.shares_total}</td>
    <td class="r">${n.power_w?(n.power_src==='measured'?'':'~')+watts(n.power_w)+'<br><small>'+(n.kwh_day||0).toFixed(2)+' kWh/day</small>':'–'}</td>
+   <td class="r">${n.hpw?Math.round(n.hpw):'–'}</td>
    <td>${modeSel(n.id,ALWAYS(n.pc_mode,n.pc_awake),'Group ('+(MODES.find(m=>m[0]===d.mode)||['','Automatic'])[1]+')')}${n.mode_now&&n.mode==='night'?'<br><small>'+(n.mode_now==='full'?'full speed now':'eco now')+'</small>':''}</td>
    <td>${awakeSel(n.id,n.pc_awake||'','Same as group')}</td>
    <td class="r">${n.online?up(n.uptime):'–'}</td>

@@ -1037,6 +1037,17 @@ def rx_reason():
     return (read_json(RX_FILE, {}) or {}).get("why", "")
 
 
+def xmrig_threads(port, token):
+    """Mining threads XMRig runs right now (its /2/backends; 0 = unknown). /2/summary has no thread list."""
+    try:
+        for b in http_json("http://127.0.0.1:%s/2/backends" % port, token=token, timeout=3) or []:
+            if b.get("type") == "cpu" and b.get("enabled"):
+                return len(b.get("threads") or [])
+    except Exception:
+        pass
+    return 0
+
+
 def miner_mem_mb(summary):
     """RAM XMRig holds, from its /2/summary: resident memory plus its huge pages
     (which don't show up in resident memory)."""

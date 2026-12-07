@@ -837,7 +837,7 @@ def render_dashboard(data, err, frame, scene, notice="", demo=False):
         out.append("")
         wide = width >= 96
         hdr = "  %s  %-16s %11s %11s %9s %7s  %s%s" % (DIM, "PC", "NOW", "15 MIN", "SHARES", "POWER",
-                                                  "STATUS" if not wide else "UPTIME     STATUS", RESET)
+                                                  "STATUS" if not wide else "H/W   UPTIME     STATUS", RESET)
         out.append(hdr)
         for n in data["nodes"]:
             dot = (GREEN + "●" if n["mining"] else GOLD + "●" if n["online"] else RED + "●") + RESET
@@ -848,8 +848,9 @@ def render_dashboard(data, err, frame, scene, notice="", demo=False):
             row = "  %s %-16s %11s %11s %9s %7s  " % (
                 dot, (n["name"] or "?")[:16], mm.fmt_hr(hr_now), mm.fmt_hr(n["hashrate"][2]),
                 "%d/%d" % (n.get("shares_good") or 0, n.get("shares_total") or 0), pw_txt)
-            if wide:
-                row += "%-10s " % (mm.fmt_uptime(n["uptime"]) if n["online"] else "–")
+            if wide:  # hashes per watt: only where the power is measured
+                row += "%-5s %-10s " % (("%.0f" % n["hpw"]) if n.get("hpw") else "–",
+                                        mm.fmt_uptime(n["uptime"]) if n["online"] else "–")
             out.append(row + DIM + status + RESET)
         if not data["nodes"]:
             out.append("  %sNo PCs have checked in yet (give it ~15 seconds).%s" % (DIM, RESET))
@@ -1228,9 +1229,19 @@ def power_screen(cfg):
             BOLD, fmt_w(pw.get("power_w")), RESET, pw.get("kwh_day") or 0))
         for n in data["nodes"]:
             if n.get("power_w"):
-                print("    %-16s %7s W  %s%s%s" % (n["name"][:16], fmt_w(n["power_w"]),
-                      DIM, "measured" if n.get("power_src") == "measured" else "estimated from its CPU", RESET))
+                extra = []
+                if n.get("hpw"):
+                    extra.append("%.0f H/W" % n["hpw"])
+                if n.get("rx"):
+                    extra.append("RandomX %s" % n["rx"])
+                if n.get("mem_mb"):
+                    extra.append("%.1f GB RAM" % (n["mem_mb"] / 1024.0))
+                print("    %-16s %7s W  %s%s%s%s" % (n["name"][:16], fmt_w(n["power_w"]),
+                      DIM, "measured" if n.get("power_src") == "measured" else "estimated from its CPU",
+                      ("  · " + " · ".join(extra)) if extra else "", RESET))
         print()
+        print("  Save electricity: %s%s%s  %s(most hashes per watt instead of the most hashes)%s\n" % (
+            BOLD, "ON" if data.get("efficient") else "off", RESET, DIM, RESET))
         if pw.get("price_set"):
             print("  Cost %s/day · earns %s/day" % (mm.fmt_money(pw.get("cost_day"), cur),
                                                   mm.fmt_money(pw.get("earn_day"), cur)))
@@ -1238,6 +1249,18 @@ def power_screen(cfg):
     note("Measured where the computer allows it (Macs, most Linux PCs), otherwise estimated")
     note("from the CPU and how hard it mines. The wall socket can read a little higher.")
     print()
+    if data:
+        on = bool(data.get("efficient"))
+        k = choose([("p", "Set the electricity price", ""),
+                    ("s", "Turn save electricity %s" % ("off" if on else "on"),
+                     "all PCs: fewer threads where that gives more hashes per watt" if not on else "back to the most XMR"),
+                    ("b", "Back", "")])
+        if k == "b":
+            return
+        if k == "s":
+            power_save(cfg, not on)
+            pause()
+            return
     cfg = mm.load()
     if cfg["ROLE"] != "hub":
         cfg.setdefault("CURRENCY", "USD")
@@ -1263,7 +1286,7 @@ def settings_menu(cfg):
     opts += [("m", "Mining mode", "Full speed, Balanced, Eco or Night, for all PCs or one"),
              ("e", "Electricity price", "to see what mining costs and whether it pays off"),
              ("z", "Stay awake", "mine until the PC is switched off, only while plugged in, or let it sleep")]
-    opts += [("t", "Tune for max speed", "benchmark thread counts (~5 min)"),
+    opts += [("t", "Benchmark this PC", "MONMINE does this by itself; run it again after changing hardware"),
              ("u", "Update MONMINE", ""), ("s", "Run setup again", "create or join a different group"),
              ("x", "Remove MONMINE completely from this PC", ""), ("b", "Back", "")]
     k = choose(opts)
@@ -1406,6 +1429,34 @@ def update_screen(cfg):
             pause()
             restart_ui()
         pause()
+
+
+def power_save(cfg, on):
+    """Save electricity on/off for all PCs."""
+    try:
+        r = mm.hub_call(cfg, "/api/control", {"efficient": "1" if on else "0"})
+    except Exception as e:
+        bad_line("The hub didn't answer: %s" % e)
+        return 1
+    if r.get("error"):
+        bad_line(r["error"])
+        return 1
+    if on:
+        ok_line("Save electricity is on: each PC uses its most efficient thread count (from its benchmark).")
+        note("It can mine a little slower. PCs that haven't been benchmarked yet stay as they are.")
+    else:
+        ok_line("Save electricity is off: every PC mines for the most XMR.")
+    return 0
+
+
+def power_cli(cfg, args):
+    """monmine power [save on|off]"""
+    if len(args) >= 2 and args[0] == "save" and args[1] in ("on", "off"):
+        return power_save(cfg, args[1] == "on")
+    if args:
+        print("Use: monmine power   or   monmine power save on|off")
+        return 1
+    return power_screen(cfg) or 0
 
 
 def mode_hint(data, me):
@@ -1650,7 +1701,7 @@ def main():
         if cmd == "mode":
             return mode_cli(cfg, args[1:])
         if cmd in ("power", "electricity"):
-            return power_screen(cfg) or 0
+            return power_cli(cfg, args[1:])
         if cmd in ("awake", "sleep"):
             return awake_cli(cfg, args[1:])
         if cmd == "group" and len(args) > 1 and args[1] in ("start", "stop"):

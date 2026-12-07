@@ -1,10 +1,11 @@
 {
-  "version": "3.6",
+  "version": "3.7",
   "date": "2026-12-07",
   "xmrig": "v6.27.0",
   "notes": [
-    "New 'Always on' choice in every mode picker (menu, phone, monmine mode always): full speed, never sleeps until switched off",
-    "Setup now asks whether each PC should stay awake",
-    "Security fix: wrong-PIN limit could be bypassed by many guesses at once"
+    "Each PC finds its fastest thread count by itself while it mines (and 'monmine tune' shows before -> after)",
+    "Save electricity switch: most hashes per watt instead of most hashes (monmine power save on)",
+    "Smarter RAM: RandomX fast mode only when it leaves room for your apps; Linux huge pages sized to fit",
+    "Fix: the thread count and power estimate were wrong because XMRig's thread list was read from the wrong place"
   ]
 }

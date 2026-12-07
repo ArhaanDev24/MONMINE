@@ -154,11 +154,11 @@ def bench(threads, secs, cfg, meter, rx):
             return res
         samples = samples[len(samples) // 4:] or samples  # sustained: drop the start
         res["hr"] = round(sum(samples) / len(samples), 1)
-        res["threads"] = len((s.get("hashrate") or {}).get("threads") or []) or threads
+        res["threads"] = mm.xmrig_threads(port, token) or threads
         res["hugepages"] = s.get("hugepages")
         res["mem_mb"] = mm.miner_mem_mb(s)
-        if w:
-            res["w"], res["measured"] = round(w, 1), True
+        if w:  # CPU package power -> power at the wall, the same basis as the estimate
+            res["w"], res["measured"] = round(mm.wall_watts(w, mm.cpu_name(), cfg.get("LAPTOP") == "1"), 1), True
         else:
             res["w"] = round(power_estimate(res["threads"], cfg), 1)
     finally:

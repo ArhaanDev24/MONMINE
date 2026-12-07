@@ -55,8 +55,17 @@ def check_pc(r, cfg):
     r.ok("%s · %s · %.1f GB RAM · %s" % (cfg["WORKER_NAME"], mm.os_label(), mm.ram_mb() / 1024, mm.cpu_name()))
     if platform.machine().lower() not in ("x86_64", "amd64", "arm64", "aarch64"):
         r.bad("this CPU (%s) is not 64-bit: Monero can't be mined on it" % platform.machine())
-    if mm.rx_mode(cfg) == "light":
-        r.warn("less than 3.5 GB RAM: mining in light mode (slower, but works)")
+    rx, why = mm.rx_mode(cfg), mm.rx_reason()
+    if rx == "light":
+        r.warn("RandomX light mode (slower, but leaves RAM for your apps)%s" % (": " + why if why else ""))
+    else:
+        r.ok("RandomX fast mode%s" % (" (" + why + ")" if why else ""))
+    try:
+        import tune
+        line = tune.summary_line()
+    except Exception:
+        line = ""
+    r.info(line[0].upper() + line[1:] if line else "not benchmarked yet: MONMINE does it by itself in the first half hour of mining")
     if cfg.get("LAPTOP") == "1":
         if mm.on_battery():
             r.warn("laptop on battery: mining rests until you plug in the charger")
@@ -297,7 +306,7 @@ def check_mining(r, cfg):
     conn = s.get("connection") or {}
     hp = s.get("hugepages") or [0, 0]
     if hr > 0:
-        r.ok("hashing at %s on %d threads" % (mm.fmt_hr(hr), len((s.get("hashrate") or {}).get("threads") or [])))
+        r.ok("hashing at %s on %d threads" % (mm.fmt_hr(hr), mm.xmrig_threads(cfg["API_PORT"], cfg["API_TOKEN"])))
     elif not conn.get("pool") and up > 60:
         pass  # no pool connection = no work to hash; reported just below
     elif up < 120:
@@ -310,8 +319,11 @@ def check_mining(r, cfg):
             r.warn("many rejected shares", "usually a bad network or an overloaded PC; see monmine logs")
     elif up > 60:
         r.bad("XMRig isn't connected to the pool", last_pool_error() or "see: monmine logs")
-    if isinstance(hp, list) and len(hp) == 2 and hp[1] and hp[0] < hp[1]:
-        r.info("huge pages %d/%d (more = faster; 'monmine tune' and a reboot help)" % (hp[0], hp[1]))
+    if isinstance(hp, list) and len(hp) == 2 and hp[1]:
+        if hp[0] < hp[1]:
+            r.info("huge pages %d/%d in use (more = faster; a reboot usually frees enough)" % (hp[0], hp[1]))
+        else:
+            r.ok("huge pages: all %d in use · XMRig holds %.1f GB RAM" % (hp[1], mm.miner_mem_mb(s) / 1024.0))
 
 
 def last_pool_error():
