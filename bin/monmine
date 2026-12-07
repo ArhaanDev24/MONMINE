@@ -527,7 +527,7 @@ ${O}${B}MONMINE${N} — Monero mining for every PC you own, pooled into one wall
   ${B}monmine group stop${N}      stop mining on every PC in the group
   ${B}monmine code${N}            show the PIN to add more PCs
   ${B}monmine doctor${N}          check everything and explain how to fix problems
-  ${B}monmine mode${N} [m]        mining mode: full, balanced, eco or night
+  ${B}monmine mode${N} [m]        mining mode: full, balanced, eco, night or always (never sleeps)
   ${B}monmine power${N}           electricity use and cost; set your price per kWh
   ${B}monmine awake${N} [a]       stay awake: always (until switched off), plugged or off
   ${B}monmine demo${N}            preview the dashboard with pretend PCs

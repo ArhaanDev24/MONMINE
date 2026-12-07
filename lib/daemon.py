@@ -69,6 +69,7 @@ class Hub:
         self.ext_at = 0
         self.fails = {}       # ip -> [timestamps]
         self.all_fails = []   # timestamps
+        self.join_lock = threading.Lock()
 
     # ── state ───────────────────────────────────────────────────────────────
     def reload(self):
@@ -90,28 +91,34 @@ class Hub:
 
     # ── joining with the PIN ────────────────────────────────────────────────
     def join(self, ip, body):
-        now = time.time()
-        self.all_fails = [t for t in self.all_fails if now - t < ALL_WINDOW]
-        mine = [t for t in self.fails.get(ip, []) if now - t < IP_WINDOW]
-        self.fails[ip] = mine
-        if len(self.all_fails) >= ALL_FAILS:
-            wait = int((ALL_WINDOW - (now - self.all_fails[0])) / 60) + 1
-            return 429, {"error": "too many wrong PINs on this network; joining is paused for %d min "
-                                  "(or restart MONMINE on the hub PC)" % wait}
-        if len(mine) >= IP_FAILS:
-            wait = int((IP_WINDOW - (now - mine[0])) / 60) + 1
-            return 429, {"error": "too many wrong PINs; try again in %d min" % wait}
+        # Count the try BEFORE checking the PIN, under a lock: the server is threaded,
+        # so parallel guesses must not all pass the limit check before any is counted.
+        with self.join_lock:
+            now = time.time()
+            self.all_fails = [t for t in self.all_fails if now - t < ALL_WINDOW]
+            mine = [t for t in self.fails.get(ip, []) if now - t < IP_WINDOW]
+            self.fails[ip] = mine
+            if len(self.all_fails) >= ALL_FAILS:
+                wait = int((ALL_WINDOW - (now - self.all_fails[0])) / 60) + 1
+                return 429, {"error": "too many wrong PINs on this network; joining is paused for %d min "
+                                      "(or restart MONMINE on the hub PC)" % wait}
+            if len(mine) >= IP_FAILS:
+                wait = int((IP_WINDOW - (now - mine[0])) / 60) + 1
+                return 429, {"error": "too many wrong PINs; try again in %d min" % wait}
+            mine.append(now)
+            self.all_fails.append(now)
         pin = mm.normalize_pin(body.get("pin"))
         cfg = self.reload()
         if not cfg["GROUP_PIN"] or not hmac.compare_digest(pin.encode(), cfg["GROUP_PIN"].encode()):
             time.sleep(1)
-            mine.append(now)
-            self.all_fails.append(now)
             left = IP_FAILS - len(mine)
             if left <= 0:
                 return 403, {"error": "wrong PIN; too many tries, wait 10 minutes"}
             return 403, {"error": "wrong PIN (%d tr%s left)" % (left, "y" if left == 1 else "ies")}
-        self.fails.pop(ip, None)
+        with self.join_lock:  # right PIN: this try doesn't count
+            self.fails.pop(ip, None)
+            if now in self.all_fails:
+                self.all_fails.remove(now)
         return 200, {"secret": cfg["GROUP_SECRET"], "group": cfg["GROUP_NAME"],
                      "wallet": self.masked_wallet(), "pool": cfg["POOL_URL"], "names": self.names()}
 
@@ -148,6 +155,9 @@ class Hub:
                 "power_w": max(0.0, min(5000.0, float(body.get("power_w") or 0))),
                 "power_src": "measured" if body.get("power_src") == "measured" else "estimated",
             })
+            req = str(body.get("awake_req", "") or "")
+            if req in mm.AWAKE or req == "group":
+                n["awake"] = "" if req == "group" else req  # chosen in setup; the PC sends it once
             pc_mode, pc_awake = n.get("mode", ""), n.get("awake", "")
         if new:
             self.event("join", "%s joined the dig!" % n["name"])
@@ -345,6 +355,9 @@ class Hub:
         if "mining" in body:
             self.mining = bool(body["mining"])
             self.event("control", "Group mining switched %s" % ("ON" if self.mining else "OFF"))
+        if str(body.get("mode") or "") == "always":
+            # "Always on": full speed and never sleeps, in the same scope (group or one PC)
+            body = dict(body, mode="full", awake="always")
         if "mode" in body:
             mode = str(body.get("mode") or "")
             if mode not in mm.MODES and mode != "":
@@ -807,6 +820,9 @@ class Agent:
             "laptop": laptop, "battery": self.battery, "latest": self.latest,
             "mode_now": self.mode_now, "awake": self.awake, "power_w": round(self.power_w, 1), "power_src": self.power_src,
         }
+        awake_want = mm.read_conf_file(mm.LOCAL_CONF).get("AWAKE_WANT", "")
+        if awake_want:
+            report["awake_req"] = awake_want
         self.check_for_update()
         state = mm.read_json(mm.STATE_FILE, {}) or {}
         hub_ok = False
@@ -823,6 +839,8 @@ class Agent:
             state = {"mining": reply["mining"], "group": reply["group"], "at": time.time(),
                      "pc_mode": reply.get("mode", ""), "pc_awake": reply.get("awake", "")}
             mm.write_json(mm.STATE_FILE, state)
+            if awake_want:  # the hub has it now (or the PC already had its own setting)
+                mm.save_values(mm.LOCAL_CONF, {"AWAKE_WANT": ""})
             hub_ok = True
             self.key_rejected = False
             self.hub_ok_at = time.time()
@@ -1042,13 +1060,14 @@ const newer=(a,b)=>{const x=vt(a),y=vt(b);for(let i=0;i<Math.max(x.length,y.leng
 async function updateAll(){if(!confirm('Update MONMINE on every PC in the group? Mining pauses for about a minute.'))return;
  $('ubtn').disabled=true;const j=await api('api/control',{update:true});toast(j.message||j.error||'Updating…');tick()}
 const MODES=[['full','Full speed'],['balanced','Balanced'],['eco','Eco / quiet'],['night','Night']];
+const ALWAYS=(m,a)=>m==='full'&&a==='always'?'always':(m||'');
 const money=(x,c)=>{if(x==null)return 'n/a';const s={USD:'$',EUR:'€',GBP:'£',INR:'₹',JPY:'¥',CNY:'¥',KRW:'₩',AUD:'A$',CAD:'C$',BRL:'R$',RUB:'₽',TRY:'₺',NGN:'₦'}[c];
  const n=Math.abs(x)>=0.1||x===0?Math.abs(x).toFixed(2):Math.abs(x).toFixed(3);return (x<0?'-':'')+(s?s+n:n+' '+c)};
 const watts=w=>(w>=10?Math.round(w):(w||0).toFixed(1))+' W';
 function modeSel(id,cur,auto){return `<select onchange="setMode(${id?`'${esc(id)}'`:'null'},this.value)">`+
- `<option value=""${cur?'':' selected'}>${auto}</option>`+MODES.map(([k,l])=>`<option value="${k}"${cur===k?' selected':''}>${l}</option>`).join('')+'</select>'}
+ `<option value=""${cur?'':' selected'}>${auto}</option>`+MODES.map(([k,l])=>`<option value="${k}"${cur===k?' selected':''}>${l}</option>`).join('')+`<option value="always"${cur==='always'?' selected':''}>Always on (until switched off)</option>`+'</select>'}
 async function setMode(node,mode){const j=await api('api/control',node?{mode:mode,node:node}:{mode:mode});
- toast(j.error?'✗ '+j.error:'✓ Saved: the PCs switch within ~15 seconds');tick()}
+ toast(j.error?'✗ '+j.error:mode==='always'?'✓ Saved: full speed, and these PCs now mine until they are switched off':'✓ Saved: the PCs switch within ~15 seconds');tick()}
 const AWAKE=[['always','Until switched off'],['plugged','While plugged in'],['off','Normal sleep']];
 function awakeSel(id,cur,auto){return `<select onchange="setAwake(${id?`'${esc(id)}'`:'null'},this.value)">`+
  (auto?`<option value=""${cur?'':' selected'}>${auto}</option>`:'')+AWAKE.map(([k,l])=>`<option value="${k}"${cur===k?' selected':''}>${l}</option>`).join('')+'</select>'}
@@ -1105,14 +1124,14 @@ async function tick(){
    if(!$('eprice').value&&p.price_set&&p.cost_day!=null&&p.kwh_day)$('eprice').value=+(p.cost_day/p.kwh_day).toFixed(4);
    if(!$('ecur').value)$('ecur').value=cur}
   if(document.activeElement!==$('gawake'))$('gawake').innerHTML=awakeSel(null,d.awake||'plugged','').replace(/^<select[^>]*>|<\/select>$/g,'');
-  if(document.activeElement!==$('gmode'))$('gmode').innerHTML=modeSel(null,d.mode||'','Automatic').replace(/^<select[^>]*>|<\/select>$/g,'');
+  if(document.activeElement!==$('gmode'))$('gmode').innerHTML=modeSel(null,ALWAYS(d.mode,d.awake),'Automatic').replace(/^<select[^>]*>|<\/select>$/g,'');
   const busy=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#rows');
   if(!busy)$('rows').innerHTML=d.nodes.map(n=>{const cls=!n.online?'off':n.mining?'on':'pause';
    return `<tr><td><span class="dot ${cls}"></span>${esc(n.name)} <small>${esc(n.os)}${n.laptop?' · laptop':''} · v${esc(n.version||'?')}</small><br><small>${n.battery?'🔋 ':''}${esc(n.status)}</small></td>
    <td class="r">${hr(n.hashrate[0])}</td><td class="r">${hr(n.hashrate[2])}</td>
    <td class="r">${n.shares_good} / ${n.shares_total}</td>
    <td class="r">${n.power_w?(n.power_src==='measured'?'':'~')+watts(n.power_w)+'<br><small>'+(n.kwh_day||0).toFixed(2)+' kWh/day</small>':'–'}</td>
-   <td>${modeSel(n.id,n.pc_mode||'','Group ('+(MODES.find(m=>m[0]===d.mode)||['','Automatic'])[1]+')')}${n.mode_now&&n.mode==='night'?'<br><small>'+(n.mode_now==='full'?'full speed now':'eco now')+'</small>':''}</td>
+   <td>${modeSel(n.id,ALWAYS(n.pc_mode,n.pc_awake),'Group ('+(MODES.find(m=>m[0]===d.mode)||['','Automatic'])[1]+')')}${n.mode_now&&n.mode==='night'?'<br><small>'+(n.mode_now==='full'?'full speed now':'eco now')+'</small>':''}</td>
    <td>${awakeSel(n.id,n.pc_awake||'','Same as group')}</td>
    <td class="r">${n.online?up(n.uptime):'–'}</td>
    <td><small>${esc(n.cpu)}${n.threads?' · '+n.threads+' thr':''}</small></td></tr>`}).join('');

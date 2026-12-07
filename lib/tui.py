@@ -472,7 +472,13 @@ def wizard_new(laptop):
 
     section("5. Mining mode")
     mode = choose_mode(cfg.get("MODE") or "", auto_ok=True)
-    section("6. Electricity (optional)")
+    if mode == "always":
+        mode, awake = "full", "always"
+    else:
+        section("6. Stay awake")
+        note("Should the PCs keep mining when nobody is using them?")
+        awake = choose_awake()
+    section("7. Electricity (optional)")
     note("With your electricity price, MONMINE shows what mining costs and whether it pays off.")
     price, cur = ask_power_price(cfg)
 
@@ -487,8 +493,9 @@ def wizard_new(laptop):
                                      else "you'll paste it on your phone after setup", RESET))
     print("    Pool     %s" % pool["POOL_URL"])
     print("    Group    %s  (this PC is the hub the others join)" % group)
-    print("    This PC  %s%s" % (worker, "  (laptop: mines only when plugged in)" if laptop else ""))
+    print("    This PC  %s%s" % (worker, "  (laptop: mines only when plugged in)" if laptop and awake != "always" else ""))
     print("    Mode     %s" % (mm.MODES[mode][0] if mode else "automatic (Full speed; Eco on laptops)"))
+    print("    Awake    %s" % mm.AWAKE[awake][0])
     if price:
         print("    Power    %s per kWh" % mm.fmt_money(float(price), cur))
     print()
@@ -497,7 +504,7 @@ def wizard_new(laptop):
     values = {"ROLE": "hub", "GROUP_NAME": group, "GROUP_PIN": pin, "GROUP_SECRET": secret,
               "HUB_ADDRS": mm.hub_addresses(), "HUB_PORT": cfg["HUB_PORT"] or "8080",
               "WALLET": wallet, "DONATE_LEVEL": donate,
-              "MODE": mode, "POWER_PRICE": price, "CURRENCY": cur}
+              "MODE": mode, "AWAKE": awake, "POWER_PRICE": price, "CURRENCY": cur}
     values.update(pool)
     mm.save_values(mm.CONF, values)
     write_local(worker, laptop)
@@ -581,9 +588,15 @@ def wizard_join(laptop, hub=None):
             return False, "another PC in the group already uses that name"
         return worker_check(v)
     worker = ask("Name for this PC", worker, name_check)
+    section("Stay awake")
+    note("Should this PC keep mining when nobody is using it?")
+    awake = choose_awake(group_ok=True)
+    if awake == "always":
+        always_note()
     mm.save_values(mm.CONF, {"ROLE": "member", "GROUP_NAME": reply["group"], "GROUP_SECRET": reply["secret"],
                              "GROUP_PIN": "", "HUB_ADDRS": addr, "HUB_PORT": str(port), "WALLET": ""})
     write_local(worker, laptop)
+    mm.save_values(mm.LOCAL_CONF, {"AWAKE_WANT": awake})  # sent to the hub with the first check-in
     return True
 
 
@@ -1037,10 +1050,27 @@ def choose_mode(current="", auto_ok=False):
         opts.append((key[0], name + mark, desc))
     if auto_ok:
         opts.append(("a", "Automatic" + (" ✓" if not current else ""), "Full speed on desktops, Eco on laptops"))
+    opts.append(("o", "Always on", "Full speed and never sleeps, until you switch the PC off"))
     k = choose(opts, "Mode")
     if k == "a":
         return ""
+    if k == "o":
+        return "always"  # full speed + stay awake until switched off (the hub expands it)
     return next(key for key in mm.MODE_ORDER if key[0] == k)
+
+
+def choose_awake(group_ok=False):
+    """Stay-awake choice for setup. Returns always|plugged|off, or "group"."""
+    opts = [(key[0], mm.AWAKE[key][0], mm.AWAKE[key][1]) for key in mm.AWAKE_ORDER]
+    if group_ok:
+        opts.append(("g", "Same as the group", "use whatever the hub's group is set to"))
+    k = choose(opts, "Stay awake")
+    return "group" if k == "g" else next(key for key in mm.AWAKE_ORDER if key[0] == k)
+
+
+def always_note():
+    note("Laptops keep mining with the lid closed and on battery (they rest below %d%%)." % mm.BATTERY_FLOOR)
+    note("Don't put a running laptop in a bag: it stays on and gets hot.")
 
 
 def ask_power_price(cfg):
@@ -1093,9 +1123,10 @@ def mode_screen(cfg):
         n = nodes[int(k) - 1]
         print("\n  %s%s%s:" % (BOLD, n["name"], RESET))
         opts = [(key[0], mm.MODES[key][0], mm.MODES[key][1]) for key in mm.MODE_ORDER]
+        opts.append(("o", "Always on", "Full speed and never sleeps, until you switch the PC off"))
         opts.append(("g", "Same as the group", ""))
         kk = choose(opts, "Mode")
-        mode = "" if kk == "g" else next(key for key in mm.MODE_ORDER if key[0] == kk)
+        mode = "" if kk == "g" else "always" if kk == "o" else next(key for key in mm.MODE_ORDER if key[0] == kk)
         body = {"mode": mode, "node": n["id"]}
     try:
         r = mm.hub_call(cfg, "/api/control", body)
@@ -1103,6 +1134,9 @@ def mode_screen(cfg):
             bad_line(r["error"])
         else:
             ok_line("Saved. The PCs switch within about 15 seconds.")
+            if mode == "always":
+                note("Full speed, and they now mine until they are switched off.")
+                always_note()
     except Exception as e:
         bad_line("The hub didn't answer: %s" % e)
     pause()
@@ -1145,8 +1179,7 @@ def awake_screen(cfg):
         else:
             ok_line("Saved. The PCs change their sleep settings within about 15 seconds.")
             if awake == "always":
-                note("Laptops now keep mining with the lid closed and on battery (they rest below %d%%)." % mm.BATTERY_FLOOR)
-                note("Don't put a running laptop in a bag: it stays on and gets hot.")
+                always_note()
     except Exception as e:
         bad_line("The hub didn't answer: %s" % e)
     pause()
@@ -1398,9 +1431,10 @@ def mode_cli(cfg, args):
     if not args:
         return mode_screen(cfg) or 0
     want = args[0].lower()
-    want = {"auto": "", "group": "", "max": "full", "quiet": "eco"}.get(want, want)
-    if want not in mm.MODES and want != "":
-        print("Modes: full, balanced, eco, night (or auto = same as the group)")
+    want = {"auto": "", "group": "", "max": "full", "quiet": "eco", "on": "always", "nonstop": "always",
+            "always-on": "always"}.get(want, want)
+    if want not in mm.MODES and want not in ("", "always"):
+        print("Modes: full, balanced, eco, night, always (full speed, never sleeps) or auto = same as the group")
         return 1
     nid = mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID")
     try:
@@ -1411,7 +1445,10 @@ def mode_cli(cfg, args):
     if r.get("error"):
         print(r["error"])
         return 1
-    print("This PC now mines in %s mode (within ~15 seconds)." % (mm.MODES[want][0] if want else "the group's"))
+    if want == "always":
+        print("This PC now mines at full speed until it is switched off (within ~15 seconds).")
+    else:
+        print("This PC now mines in %s mode (within ~15 seconds)." % (mm.MODES[want][0] if want else "the group's"))
     return 0
 
 

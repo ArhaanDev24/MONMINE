@@ -153,7 +153,7 @@ You rarely need these, because the menu does everything.
 | `monmine tune` | Find the fastest thread count for this PC |
 | `monmine logs` / `update` | Miner log / update MONMINE |
 | `monmine uninstall` | Remove the background service, keep the folder and settings |
-| `monmine mode` [full\|balanced\|eco\|night] | Mining mode for this PC (no argument: choose for all PCs or one) |
+| `monmine mode` [full\|balanced\|eco\|night\|always] | Mining mode for this PC (no argument: choose for all PCs or one) |
 | `monmine power` | Electricity use and cost; set your price per kWh |
 | `monmine awake` [always\|plugged\|off] | Stay awake: mine until switched off, only while plugged in, or let the PC sleep |
 | `monmine remove` | **Delete MONMINE completely** from this PC (asks you to type DELETE) |
@@ -196,12 +196,13 @@ Choose how hard each PC works: **`monmine` → [M] Mining mode**, the dashboard 
 | **Balanced** | About ¾ of the CPU at low priority: the PC stays smooth while you use it. |
 | **Eco / quiet** | About half the CPU at the lowest priority: cool, quiet fans, less electricity. Default on laptops. |
 | **Night** | Eco from 08:00 to 22:00, Full speed from 22:00 to 08:00 (each PC's own clock). |
+| **Always on** | Full speed, and *Stay awake* set to *Until switched off*: the PC mines until you switch it off. `monmine mode always` |
 
 Set one mode for all PCs, or give a single PC its own. Laptops don't mine on battery, whatever the mode, unless *Stay awake* is set to *Until switched off*.
 
 ## Stay awake
 
-A sleeping PC doesn't mine. Choose when each PC may sleep: **`monmine` → [Z] Stay awake**, the *Stay awake* menu on the web dashboard, or `monmine awake always` on a PC.
+A sleeping PC doesn't mine. Setup asks this for every PC. Change it later: **`monmine` → [Z] Stay awake**, the *Stay awake* menu on the web dashboard, or `monmine awake always` on a PC.
 
 | Setting | What it does |
 |---|---|

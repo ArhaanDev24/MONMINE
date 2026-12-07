@@ -7,6 +7,8 @@
 <meta name="description" content="Put all your own computers to work mining Monero into one wallet. One command to install, a 4-digit PIN to join.">
 <meta property="og:title" content="MONMINE — mine Monero on all your PCs">
 <meta property="og:description" content="One command to install. A 4-digit PIN to join. All your PCs, one wallet.">
+<meta property="og:image" content="https://monmine.vercel.app/img/terminal-dashboard.png">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#f2ead7">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect x='3' y='5' width='10' height='8' fill='%23d7af5f'/%3E%3Crect x='2' y='7' width='12' height='4' fill='%23d7af5f'/%3E%3Crect x='5' y='4' width='6' height='1' fill='%23af8700'/%3E%3Crect x='6' y='8' width='1' height='1' fill='%23875f00'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%23875f00'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -111,6 +113,9 @@ h2 { font: 700 clamp(34px, 5vw, 56px)/1 var(--pixel); margin: 0; text-shadow: 3p
 /* quests */
 .quests { display: grid; grid-template-columns: repeat(3, 1fr); gap: 34px; }
 .quest { padding: 28px 26px 30px; }
+.quest { transition: transform .08s steps(2); }
+.quest:hover { transform: translateY(-4px); }
+:focus-visible { outline: 3px dashed var(--coin); outline-offset: 5px; }
 .quest .q { display: flex; align-items: center; gap: 12px; font: 400 14px/1 var(--pixel); color: var(--coin); margin-bottom: 14px; }
 .quest .q i { width: 18px; height: 18px; box-shadow: 0 0 0 3px var(--ink); background: var(--paper); display: inline-block; }
 .quest h3 { font: 700 26px/1.1 var(--pixel); margin: 0 0 10px; }
@@ -120,10 +125,12 @@ h2 { font: 700 clamp(34px, 5vw, 56px)/1 var(--pixel); margin: 0; text-shadow: 3p
 .pin canvas { width: 46px; height: 64px; image-rendering: pixelated; background: var(--paper); box-shadow: 0 0 0 3px var(--ink); }
 
 /* character select */
-.pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 30px; }
-.pad button { display: flex; flex-direction: column; align-items: stretch; text-align: left; padding: 22px 20px 20px; cursor: pointer; color: var(--ink); font: inherit; border: none; transition: transform .08s steps(2); }
+.pad { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 26px; }
+.pad .always .d { min-height: 0; }
+.pad .tagz { margin-top: 14px; font: 400 10.5px/1.3 var(--pixel); color: #fff; background: var(--ink); padding: 5px 7px; align-self: flex-start; }
+.pad button { display: flex; flex-direction: column; align-items: stretch; text-align: left; padding: 20px 16px 18px; cursor: pointer; color: var(--ink); font: inherit; border: none; transition: transform .08s steps(2); }
 .pad button:hover { transform: translateY(-4px); }
-.pad .t { font: 700 21px/1.1 var(--pixel); margin-bottom: 4px; }
+.pad .t { font: 700 17px/1.1 var(--pixel); margin-bottom: 4px; white-space: nowrap; }
 .pad .d { font-size: 16.5px; color: var(--dim); margin-bottom: 16px; min-height: 2.9em; }
 .pad .st { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 8px; font: 400 11px/1 var(--pixel); color: var(--dim); margin-top: 7px; }
 .pad .st span { height: 10px; background: var(--paper); box-shadow: 0 0 0 2px var(--ink); position: relative; }
@@ -220,6 +227,14 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 18px 40px; justify-content: 
 footer .m { font: 700 20px/1 var(--pixel); color: #ffb37a; }
 footer p { margin: 0; max-width: 46em; }
 
+@media (max-width: 1140px) and (min-width: 901px) {
+  .pad { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pad .always { grid-column: span 2; }
+}
+@media (max-width: 1180px) {
+  .hud nav { display: none; }
+  .hud .bar { margin-left: auto; }
+}
 @media (max-width: 960px) {
   .hud nav, .hud .bar { display: none; }
   .hud .stat.pcs { display: none; }
@@ -233,6 +248,7 @@ footer p { margin: 0; max-width: 46em; }
   .title-grid { gap: 48px; }
   .quests, .calc { gap: 34px; }
   .pad { grid-template-columns: 1fr 1fr; gap: 22px; }
+  .pad .always { grid-column: 1 / -1; }
   .shots figure + figure { max-width: 340px; }
   .slide { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 26px 22px; }
   .slide canvas { width: 88px; height: 88px; }
@@ -244,6 +260,8 @@ footer p { margin: 0; max-width: 46em; }
 }
 @media (max-width: 520px) {
   .title { padding-top: 34px; }
+  .title h1 { font-size: clamp(40px, 12.5vw, 64px); }
+  .title h1 .br { display: none; }
   .hud .stat.stg { display: none; }
   .hud .wrap { gap: 12px; }
   .pad { gap: 18px; }
@@ -282,7 +300,7 @@ footer p { margin: 0; max-width: 46em; }
 <header class="title" id="top">
   <div class="wrap title-grid">
     <div>
-      <h1>MON<br>MINE</h1>
+      <h1>MON<br class="br">MINE</h1>
       <p class="tag">All your PCs. One Monero wallet.</p>
       <p class="tag2">Install it on every computer you own. They dig together.</p>
       <div class="install px" id="get">
@@ -339,8 +357,11 @@ footer p { margin: 0; max-width: 46em; }
         <span class="st">SPEED<span style="--v:50%"></span></span><span class="st">QUIET<span style="--v:90%;--c:var(--blue)"></span></span><span class="st">POWER<span style="--v:50%;--c:var(--red)"></span></span></button>
       <button class="px" type="button" data-mode="night" aria-pressed="false"><span class="t">Night</span><span class="d">Eco by day, full at night</span>
         <span class="st">SPEED<span style="--v:70%"></span></span><span class="st">QUIET<span style="--v:70%;--c:var(--blue)"></span></span><span class="st">POWER<span style="--v:70%;--c:var(--red)"></span></span></button>
+
+      <button class="px always" type="button" data-mode="always" aria-pressed="false"><span class="t">Always on</span><span class="d">Full speed until you switch it off</span>
+        <span class="st">SPEED<span style="--v:100%"></span></span><span class="st">QUIET<span style="--v:20%;--c:var(--blue)"></span></span><span class="st">POWER<span style="--v:100%;--c:var(--red)"></span></span><span class="tagz">NEVER SLEEPS</span></button>
     </div>
-    <p class="modecmd">Change it anytime: <code>monmine mode eco</code> — or from your phone.</p>
+    <p class="modecmd">Change it anytime: <code id="modecmd">monmine mode full</code> — or from your phone.</p>
     <div class="slides" id="slides" aria-roledescription="carousel" aria-label="More features">
       <div class="track">
         <div class="slide px" aria-roledescription="slide" aria-label="1 of 6"><canvas class="moon" data-art="night" width="22" height="22" aria-hidden="true"></canvas>
@@ -375,7 +396,7 @@ footer p { margin: 0; max-width: 46em; }
       <div class="in px">
         <div><label for="k-pc">Computer</label><select id="k-pc"></select></div>
         <div><label for="k-mode">Mode</label>
-          <select id="k-mode"><option value="full">Full speed</option><option value="balanced">Balanced</option><option value="eco">Eco</option><option value="night">Night</option></select></div>
+          <select id="k-mode"><option value="full">Full speed</option><option value="balanced">Balanced</option><option value="eco">Eco</option><option value="night">Night</option><option value="always">Always on</option></select></div>
         <div class="two">
           <div><label for="k-price">Price per kWh</label><input id="k-price" type="number" min="0" step="0.01" inputmode="decimal"></div>
           <div><label for="k-cur">Currency</label>
@@ -435,6 +456,7 @@ footer p { margin: 0; max-width: 46em; }
       <details><summary>I don't have a Monero wallet</summary><div class="a"><p>Install <b>Cake Wallet</b> (or the official Monero app) on your phone and create a wallet. Copy the address — it starts with a 4. The setup walks you through it.</p></div></details>
       <details><summary>Windows Security says “Trojan”</summary><div class="a"><p>It says that about every Monero miner. If you installed MONMINE yourself: <b>Windows Security → Protection history</b> → the item → <b>Actions → Allow on device</b>. Then run <code>monmine</code> again.</p></div></details>
       <details><summary>A PC can't find the group</summary><div class="a"><p>It must be on the same Wi-Fi as the hub. On a Mac, allow <b>Terminal</b> under <b>System Settings → Privacy &amp; Security → Local Network</b>.</p></div></details>
+      <details><summary>Can it mine while I'm away, with the lid closed?</summary><div class="a"><p>Yes: pick <b>Always on</b> in setup, or type <code>monmine mode always</code>. The PC never sleeps and mines until you switch it off. Laptops stop at 15% battery.</p></div></details>
       <details><summary>When do I get paid?</summary><div class="a"><p>Automatically: the pool sends Monero to your wallet once you reach 0.3 XMR (you can lower it to 0.1 XMR on supportxmr.com). With home PCs that takes a while — see the calculator.</p></div></details>
       <details><summary>How do I update or remove it?</summary><div class="a"><p>It updates itself. To remove everything: <code>monmine remove</code></p></div></details>
       <details class="cmds" id="commands"><summary>All commands <small>type them in Terminal after installing</small></summary>
@@ -444,7 +466,7 @@ footer p { margin: 0; max-width: 46em; }
           <li><code id="cmd2">monmine status</code><span>Quick look at the group</span><button class="mini" data-copy="cmd2" type="button" aria-label="Copy monmine status">Copy</button></li>
           <li><code id="cmd3">monmine doctor</code><span>Find problems and how to fix them</span><button class="mini" data-copy="cmd3" type="button" aria-label="Copy monmine doctor">Copy</button></li>
           <li><code id="cmd4">monmine code</code><span>Show the PIN to add another PC</span><button class="mini" data-copy="cmd4" type="button" aria-label="Copy monmine code">Copy</button></li>
-          <li><code id="cmd5">monmine mode eco</code><span>Mining mode: full, balanced, eco or night</span><button class="mini" data-copy="cmd5" type="button" aria-label="Copy monmine mode eco">Copy</button></li>
+          <li><code id="cmd5">monmine mode eco</code><span>Mining mode: full, balanced, eco, night or always</span><button class="mini" data-copy="cmd5" type="button" aria-label="Copy monmine mode eco">Copy</button></li>
           <li><code id="cmd6">monmine awake always</code><span>Mine until the PC is switched off (plugged / off to allow sleep)</span><button class="mini" data-copy="cmd6" type="button" aria-label="Copy monmine awake always">Copy</button></li>
           <li><code id="cmd7">monmine power</code><span>Electricity use and cost; set your price</span><button class="mini" data-copy="cmd7" type="button" aria-label="Copy monmine power">Copy</button></li>
           <li><code id="cmd8">monmine group stop</code><span>Stop all PCs (group start to start again)</span><button class="mini" data-copy="cmd8" type="button" aria-label="Copy monmine group stop">Copy</button></li>
@@ -622,6 +644,7 @@ const MODES = {
   full:     { name: "Full speed",  share: 100, every: 4, prio: "Normal: the miner gets the CPU like any other program.", heat: "Fans run up; the PC gets warm.", power: "100% — the most Monero and the most electricity.", good: "PCs that only mine, or a desktop while you're away." },
   balanced: { name: "Balanced",    share: 75,  every: 5, prio: "Low: whatever you open gets the CPU first.", heat: "Noticeable on laptops, fine on desktops.", power: "About 75% of Full speed.", good: "A PC you use for browsing, documents and video while it mines." },
   eco:      { name: "Eco / quiet", share: 50,  every: 7, prio: "Lowest: mining only uses what's left over.", heat: "Cool and quiet.", power: "About half of Full speed.", good: "Laptops, bedrooms, and anywhere the fan noise matters." },
+  always:   { name: "Always on",   share: 100, every: 4 },
   night:    { name: "Night",       share: null, every: 0, prio: "Lowest by day, normal at night.", heat: "Quiet in the day, louder at night.", power: "Between Eco and Full: about 70% across a whole day.", good: "PCs you use in the day and leave on overnight." },
 };
 const isNight = () => { const h = new Date().getHours(); return h >= 22 || h < 8; };
@@ -630,7 +653,8 @@ const effective = () => mode === "night" ? (isNight() ? "full" : "eco") : mode;
 function setMode(m, fromCalc) {
   mode = m;
   document.querySelectorAll(".pad button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === m));
-  if (!fromCalc) { $("k-mode").value = m; calc(); }
+  $("modecmd").textContent = "monmine mode " + m;
+  if (!fromCalc) { $("k-mode").value = m; recalc(); }
 }
 document.querySelectorAll(".pad button").forEach(b => b.addEventListener("click", () => { setMode(b.dataset.mode); beep(660, .05); }));
 

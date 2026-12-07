@@ -1,10 +1,10 @@
 {
-  "version": "3.5",
-  "date": "2026-12-06",
+  "version": "3.6",
+  "date": "2026-12-07",
   "xmrig": "v6.27.0",
   "notes": [
-    "Live 'mined so far' counter on the terminal and web dashboards (total, today, per hour)",
-    "Dashboard: [E] sets your electricity price (the hint used to point at a key that didn't exist)",
-    "Small fixes found while testing"
+    "New 'Always on' choice in every mode picker (menu, phone, monmine mode always): full speed, never sleeps until switched off",
+    "Setup now asks whether each PC should stay awake",
+    "Security fix: wrong-PIN limit could be bypassed by many guesses at once"
   ]
 }
