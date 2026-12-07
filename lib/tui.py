@@ -624,8 +624,15 @@ def wizard():
         ok_line("Found %d group%s on your network!" % (len(hubs), "" if len(hubs) == 1 else "s"))
     opts.append(("n", "Start a new mining group", "first PC: you enter your wallet, others join this one"))
     opts.append(("j", "Join a group by address", "if your hub PC wasn't found automatically"))
+    opts.append(("h", "Show me how", "step-by-step guide: wallet, first PC, other PCs"))
     opts.append(("q", "Quit", ""))
     k = choose(opts)
+    while k == "h":
+        guide_screen(mm.load())
+        clear()
+        header("%sSetup%s" % (BOLD, RESET))
+        section("How should this PC mine?")
+        k = choose(opts)
     if k == "q":
         return False
     if k == "n":
@@ -679,10 +686,11 @@ def show_code(cfg, title=True):
         print("    " + ORANGE + BOLD + row + RESET)
     print("""
   %sOn each other PC%s (connected to the same Wi-Fi/router):
-    %sMac / Linux:%s  open Terminal and run:
-                  git clone https://github.com/ArhaanDev24/MONMINE && cd MONMINE && ./monmine
-                  %s(or download the ZIP and double-click MONMINE.command)%s
-    %sWindows:%s      download MONMINE (Code → Download ZIP), unzip, double-click %smonmine.cmd%s
+    %sMac / Linux:%s  open Terminal and paste:
+                  curl -fsSL https://monmine.vercel.app/install.sh | bash
+                  %s(step-by-step guide: monmine.vercel.app → Guide)%s
+    %sWindows:%s      right-click Start → Terminal (Admin) and paste:
+                  %sirm https://monmine.vercel.app/install.ps1 | iex%s
   It finds this group by itself: choose %sJoin “%s”%s and type the PIN.
   %sNot found automatically? Join by address: %s%s
 
@@ -1323,6 +1331,172 @@ def settings_menu(cfg):
 
 
 # ═════════════════════════════════════════════════════════════════════════════
+#  GUIDE  (monmine guide: the step-by-step setup guide, filled in with this group's details)
+# ═════════════════════════════════════════════════════════════════════════════
+GUIDE_URL = "https://github.com/ArhaanDev24/MONMINE/blob/HEAD/docs/SETUP.md"
+INSTALL_UNIX = "curl -fsSL https://monmine.vercel.app/install.sh | bash"
+INSTALL_WIN = "irm https://monmine.vercel.app/install.ps1 | iex"
+
+
+def guide_pages(cfg):
+    """[(key, title, [lines])]. Lines starting with '$ ' are things to copy."""
+    hub = cfg.get("ROLE") == "hub"
+    configured = mm.configured()
+    pin = cfg.get("GROUP_PIN") if hub else ""
+    web = ""
+    if configured:
+        host = mm.lan_ip() if hub else (cfg.get("HUB_ADDRS") or "").split(" ")[0]
+        if host:
+            web = "http://%s:%s" % (host, cfg.get("HUB_PORT") or "8080")
+    pin_txt = pin or "the 4-digit PIN (on the hub: monmine → A)"
+    web_txt = web or "the web address the hub shows (like http://192.168.1.20:8080)"
+    return [
+        ("1", "Get a Monero wallet", [
+            "Your Monero is paid into your own wallet. MONMINE only needs its address.",
+            "",
+            "1. On your phone install Cake Wallet (cakewallet.com, publisher Cake Labs).",
+            "   On a computer use Feather Wallet (featherwallet.org).",
+            "2. Tap Create New Wallet → Monero (XMR).",
+            "3. Write the secret words on PAPER. Anyone with them can take your money.",
+            "   No photos. MONMINE never asks for them.",
+            "4. Copy your address: Cake → Receive (starts with 4).",
+            "   Feather → Wallet → Keys → Primary address.",
+            "   It is 95 characters long. Always copy and paste, never type it.",
+            "",
+            "Wallet only on your phone? In setup type P and paste it on the phone later.",
+        ]),
+        ("2", "Install on the first PC (the hub)", [
+            "Open a terminal:",
+            "  Mac      ⌘ Cmd + Space, type Terminal, Enter",
+            "  Windows  right-click Start → Terminal (Admin) → Yes",
+            "  Linux    Ctrl + Alt + T",
+            "",
+            "Paste the command (Mac ⌘V · Windows Ctrl+V · Linux Ctrl+Shift+V), press Enter:",
+            "$ " + INSTALL_UNIX + "      (Mac / Linux)",
+            "$ " + INSTALL_WIN + "                (Windows)",
+            "",
+            "Then answer the setup:",
+            "  How should this PC mine?   N  (start a new group)",
+            "  Monero wallet address      paste it, Enter   (H = help, P = on my phone)",
+            "  Mining pool                1  (SupportXMR)",
+            "  Group name / PC name       Enter",
+            "  Donate 1%?                 N or Y",
+            "  Mining mode                A  (automatic)   O = always on",
+            "  Stay awake                 P  (while plugged in)",
+            "  Electricity price          your price per kWh, or Enter to skip",
+            "  Start mining?              Y",
+            "",
+            "Mac/Linux ask for your computer password: type it (nothing shows), Enter.",
+            "At the end: write down the PIN and the web dashboard address.",
+        ]),
+        ("3", "Add your other PCs", [
+            "On every other PC, on the same Wi-Fi as the hub:",
+            "",
+            "1. Open a terminal and paste the same command:",
+            "$ " + INSTALL_UNIX + "      (Mac / Linux)",
+            "$ " + INSTALL_WIN + "                (Windows)",
+            "2. How should this PC mine?   1  (Join your group, found on your network)",
+            "3. PIN                        " + pin_txt,
+            "4. Name for this PC           Enter",
+            "5. Stay awake                 G  (same as the group)",
+            "",
+            "No Join option? Press J and type the hub's address, then the PIN.",
+        ]),
+        ("4", "Check that it works", [
+            "On the hub, run:",
+            "$ monmine doctor",
+            "✓ = good. ✗ = a problem, with the fix right below it.",
+            "You want: “pool … accepts your wallet and sends work”.",
+            "",
+            "After 10–30 minutes, check at the pool:",
+            "  open supportxmr.com and paste your wallet address in the box at the top.",
+            "  Each PC shows up by name, and your balance grows.",
+        ]),
+        ("5", "Watch from your phone", [
+            "1. Put the phone on the same Wi-Fi as the hub (not mobile data).",
+            "2. Open in the browser:   " + web_txt,
+            "3. Type the PIN:          " + pin_txt,
+            "",
+            "You see every PC, the hashrate and the Monero mined, and you can",
+            "stop, start and change modes. Tip: browser menu → Add to Home Screen.",
+        ]),
+        ("6", "Everyday use", [
+            "Nothing to do: every PC mines by itself, restarts after a reboot and updates itself.",
+            "",
+            "  open the menu              monmine",
+            "  watch all PCs              monmine dashboard",
+            "  stop / start all PCs       monmine group stop   ·   monmine group start",
+            "  quieter                    monmine mode eco",
+            "  never sleep                monmine mode always",
+            "  electricity cost           monmine power",
+            "  use less electricity       monmine power save on",
+            "  show the PIN (hub)         monmine code",
+            "  change wallet (hub)        monmine wallet",
+            "  delete MONMINE             monmine remove",
+            "",
+            "Payouts are automatic: the pool sends Monero to your wallet at 0.3 XMR",
+            "(lower it to 0.1 at supportxmr.com → your address → Settings).",
+        ]),
+        ("7", "If something goes wrong", [
+            "Always first:  monmine doctor",
+            "",
+            "monmine: command not found  open a new terminal, or paste the install command again",
+            "PC doesn't find the group   same Wi-Fi? Mac: System Settings → Privacy & Security →",
+            "                            Local Network → Terminal on. Or press J and type the address.",
+            "Windows Security: Trojan    Windows Security → Virus & threat protection → Protection",
+            "                            history → xmrig.exe → Actions → Allow on device (monmine defender)",
+            "Can't reach the pool        school/office/public Wi-Fi blocks mining: try at home",
+            "Phone can't open dashboard  same Wi-Fi as the hub, mobile data off",
+            "Laptop not mining           plug it in, or: monmine awake always",
+            "Start over                  monmine setup",
+        ]),
+    ]
+
+
+def print_guide_page(title, lines, num=None):
+    section(("%s. " % num if num else "") + title)
+    for l in lines:
+        if l.startswith("$ "):
+            print("    %s%s%s" % (ORANGE + BOLD, l[2:], RESET))
+        else:
+            print("    " + l)
+
+
+def guide_screen(cfg=None, page=None):
+    """monmine guide [1-7]: the setup guide in the terminal."""
+    cfg = cfg or mm.load()
+    pages = guide_pages(cfg)
+    if not TTY or page:
+        for k, title, lines in pages:
+            if not page or page == k:
+                print_guide_page(title, lines, k)
+        print("\n  Full guide with pictures: %s" % GUIDE_URL)
+        return 0
+    i = 0
+    while True:
+        clear()
+        header("%sStep-by-step guide%s" % (BOLD, RESET))
+        k, title, lines = pages[i]
+        print("  " + "  ".join(("%s%s%s" % (ORANGE + BOLD, p[0], RESET)) if p[0] == k else DIM + p[0] + RESET
+                               for p in pages) + "   %s(%s)%s" % (DIM, title, RESET))
+        print_guide_page(title, lines, k)
+        print("\n  %sFull guide with pictures: %s%s\n" % (DIM, GUIDE_URL, RESET))
+        opts = ([("n", "Next", pages[i + 1][1])] if i + 1 < len(pages) else []) + \
+               ([("p", "Previous", pages[i - 1][1])] if i else []) + [("b", "Back", "")]
+        print("    " + "   ".join("%s[%s]%s %s" % (BOLD + ORANGE, o[0].upper(), RESET, o[1]) for o in opts) +
+              "   %s[1–7]%s jump to a step" % (BOLD + ORANGE, RESET))
+        key = getkey([o[0] for o in opts] + [p[0] for p in pages])
+        if key == "b":
+            return 0
+        if key == "n":
+            i += 1
+        elif key == "p":
+            i -= 1
+        else:
+            i = int(key) - 1
+
+
+# ═════════════════════════════════════════════════════════════════════════════
 #  MAIN MENU
 # ═════════════════════════════════════════════════════════════════════════════
 def rejoin(cfg):
@@ -1562,6 +1736,7 @@ def menu():
             ("c", "Check everything", "finds and explains connection or pool problems"),
             ("l", "Logs", ""),
             ("x", "Settings", "PIN, tune, update, remove"),
+            ("h", "Help & guide", "step by step: wallet, adding PCs, phone, problems"),
         ] + ([("u", "Update MONMINE", "version %s is ready" % upd["version"])] if upd.get("newer") else []) + [
             ("q", "Quit", "mining continues in the background"),
         ]
@@ -1601,6 +1776,8 @@ def menu():
                 pass
         elif k == "x":
             settings_menu(cfg)
+        elif k == "h":
+            guide_screen(cfg)
 
 
 def remove_screen():
@@ -1672,6 +1849,8 @@ def main():
         if cmd == "doctor":
             import doctor
             return doctor.run()
+        if cmd in ("guide", "howto"):
+            return guide_screen(mm.load(), args[1] if len(args) > 1 else None)
         if cmd in ("remove", "delete"):
             rc = remove_screen()
             return 0 if rc == "cancelled" else rc

@@ -1,8 +1,10 @@
 {
-  "version": "3.7",
+  "version": "3.7.1",
   "date": "2026-12-07",
   "xmrig": "v6.27.0",
   "notes": [
+    "New step-by-step guide: press H in setup or the menu, or type 'monmine guide' (also on the website and the web dashboard)",
+    "'Add another PC' now shows the one-line install command for Mac, Linux and Windows",
     "Each PC finds its fastest thread count by itself while it mines (and 'monmine tune' shows before -> after)",
     "Save electricity switch: most hashes per watt instead of most hashes (monmine power save on)",
     "Smarter RAM: RandomX fast mode only when it leaves room for your apps; Linux huge pages sized to fit",

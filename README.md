@@ -38,6 +38,8 @@ irm https://monmine.vercel.app/install.ps1 | iex
 
 Every PC then mines by itself, keeps going after a restart and updates itself. No wallet yet? → [wallet guide](docs/WALLET.md)
 
+🧭 **New to this?** Follow the **[step-by-step setup guide](docs/SETUP.md)**: what to click, what to copy, what to press.
+
 ## 👀 Watch them dig
 
 <table>
@@ -74,10 +76,11 @@ Change it any time: `monmine mode eco`, the menu, or your phone.
 | `monmine` | open the menu |
 | `monmine dashboard` | watch every PC mine, live |
 | `monmine doctor` | find problems and how to fix them |
+| `monmine guide` | step-by-step guide in the terminal |
 | `monmine mode always` | change the mining mode |
 | `monmine remove` | delete MONMINE completely |
 
-📖 Everything else is in **[the full guide](docs/GUIDE.md)**: getting paid, laptops, Windows Security, all commands.
+🧭 **[Step-by-step setup](docs/SETUP.md)** · 📖 Everything else is in **[the full guide](docs/GUIDE.md)**: getting paid, laptops, Windows Security, all commands.
 
 ---
 

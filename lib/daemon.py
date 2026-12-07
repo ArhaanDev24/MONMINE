@@ -1228,7 +1228,7 @@ PAGE = r"""<!DOCTYPE html>
  #toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--acc);color:#fff;padding:10px 18px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .4s}
 </style></head><body>
 <div id="toast"></div>
-<div id="login" hidden><h1><span>MONMINE</span></h1><p class="mut">Enter your group's 4-digit PIN<br><small>(shown on the hub PC: monmine → Add another PC)</small></p>
+<div id="login" hidden><h1><span>MONMINE</span></h1><p class="mut">Enter your group's 4-digit PIN<br><small>(shown on the hub PC: monmine → Add another PC)<br>New here? <a href="https://github.com/ArhaanDev24/MONMINE/blob/HEAD/docs/SETUP.md" target="_blank" rel="noopener" style="color:inherit">Step-by-step guide</a></small></p>
 <input id="pin" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off"><button onclick="login()">Open dashboard</button><p id="err" style="color:var(--bad)"></p></div>
 <main id="app" hidden>
 <header><div><h1><span>MONMINE</span> <span id="gname" style="color:var(--fg)"></span></h1>
@@ -1268,7 +1268,7 @@ PAGE = r"""<!DOCTYPE html>
 <input id="ecur" maxlength="5" placeholder="USD"><button class="sec" onclick="setPrice()">Save</button><small class="mut" id="emsg"></small></div>
 <table><thead><tr><th>PC</th><th class="r">Now</th><th class="r">15 min</th>
 <th class="r">Shares</th><th class="r">Power</th><th class="r" title="hashes per watt (measured power only)">H/W</th><th>Mode</th><th>Stay awake</th><th class="r">Uptime</th><th>CPU</th></tr></thead><tbody id="rows"></tbody></table>
-<p class="mut"><small>Refreshes every 5 s. Pool balance updates every few minutes. <a href="#" style="color:var(--mut)" onclick="localStorage.removeItem('mmkey');location.reload()">sign out</a></small></p>
+<p class="mut"><small>Refreshes every 5 s. Pool balance updates every few minutes. <a href="https://github.com/ArhaanDev24/MONMINE/blob/HEAD/docs/SETUP.md" target="_blank" rel="noopener" style="color:var(--mut)">step-by-step guide</a> · <a href="#" style="color:var(--mut)" onclick="localStorage.removeItem('mmkey');location.reload()">sign out</a></small></p>
 </main><script>
 const $=id=>document.getElementById(id);
 const hr=h=>h>=1e6?(h/1e6).toFixed(2)+' MH/s':h>=1000?(h/1000).toFixed(2)+' kH/s':Math.round(h||0)+' H/s';

@@ -1,6 +1,6 @@
 # MONMINE: the full guide
 
-The short version is in the [README](../README.md).
+The short version is in the [README](../README.md). Setting up for the first time? The **[step-by-step setup guide](SETUP.md)** shows every click.
 
 MONMINE turns every computer you own (Mac, Windows or Linux, old ones too) into a Monero miner, and they all pay into **one wallet**. You set up the first PC (the **hub**). Every other PC joins with a **4‑digit PIN**.
 
@@ -132,6 +132,7 @@ You rarely need these, because the menu does everything.
 |---|---|
 | `monmine` | Open the menu (on the first run: the setup) |
 | `monmine doctor` | **Check everything** and explain how to fix any problem |
+| `monmine guide` [1-7] | The step-by-step setup guide in the terminal (also **[H]** in the menu) |
 | `monmine dashboard` / `status` | Live dashboard / one-shot status |
 | `monmine demo` | Show the dashboard with a fake 3‑PC group |
 | `monmine group start` / `stop` | Start or stop mining on every PC |
