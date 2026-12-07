@@ -1,52 +1,89 @@
-# MONMINE
+<p align="center">
+  <a href="https://monmine.vercel.app/"><img src="docs/img/banner.svg" alt="MONMINE: pixel miners dig a giant potato under a starry sky while Monero coins fly out" width="100%"></a>
+</p>
 
-**All your PCs. One Monero wallet.**
-Install it on every computer you own. They mine together.
+<p align="center">
+  <a href="https://monmine.vercel.app/"><img src="https://img.shields.io/badge/website-monmine.vercel.app-e8641c?style=for-the-badge" alt="Website"></a>
+  <a href="https://github.com/ArhaanDev24/MONMINE/stargazers"><img src="https://img.shields.io/github/stars/ArhaanDev24/MONMINE?style=for-the-badge&color=ffd23f&logo=github" alt="GitHub stars"></a>
+  <img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FArhaanDev24%2FMONMINE%2FHEAD%2Fversion.json&query=%24.version&label=version&style=for-the-badge&color=1d1b17" alt="Version">
+  <img src="https://img.shields.io/badge/Mac%20·%20Windows%20·%20Linux-2f8a3c?style=for-the-badge" alt="Mac, Windows and Linux">
+</p>
 
-![Every PC that joins becomes another miner digging the potato](docs/img/potato.gif)
+<h3 align="center">All your PCs. One Monero wallet.</h3>
+<p align="center">Install it on every computer you own. They mine together, into one wallet.</p>
 
-## Install
+---
 
-**Mac / Linux** (Terminal):
+## ⛏ Install
+
+**Mac / Linux** — in Terminal:
 
 ```bash
 curl -fsSL https://monmine.vercel.app/install.sh | bash
 ```
 
-**Windows** (right-click Start → Terminal (Admin)):
+**Windows** — right-click Start → **Terminal (Admin)**:
 
 ```powershell
 irm https://monmine.vercel.app/install.ps1 | iex
 ```
 
-## How it works
+<p align="center"><img src="docs/img/terminal.svg" alt="The install in a terminal: a PC finds the group, types the PIN and joins the dig" width="720"></p>
 
-1. **First PC:** run the command and paste your Monero wallet address. You get a 4-digit PIN.
-2. **Other PCs:** run the same command and type the PIN.
-3. **Done.** They mine by themselves, even after a restart, and update themselves.
+## 🎮 How it works
 
-No wallet yet? See the [wallet guide](docs/WALLET.md).
+| | | |
+|:---:|:---:|:---:|
+| **1. Install** | **2. Get a PIN** | **3. Add PCs** |
+| Run the command on your first PC and paste your Monero wallet. | That PC becomes the hub and shows a 4-digit PIN. | Install on your other PCs and type the PIN. Done. |
 
-## Modes
+Every PC then mines by itself, keeps going after a restart and updates itself. No wallet yet? → [wallet guide](docs/WALLET.md)
 
-| | |
+## 👀 Watch them dig
+
+<table>
+  <tr>
+    <td width="62%"><img src="docs/img/terminal-dashboard.png" alt="Terminal dashboard with pixel miners, hashrate, power and a live mined counter"><p align="center"><sub>In the terminal: <code>monmine dashboard</code></sub></p></td>
+    <td width="38%"><img src="docs/img/web-dashboard.png" alt="Web dashboard on a phone"><p align="center"><sub>On your phone: open the hub's address</sub></p></td>
+  </tr>
+</table>
+
+## 🕹 Pick a mode
+
+| Mode | |
 |---|---|
-| **Full speed** | for PCs that only mine |
-| **Balanced** | mine and still use the PC |
-| **Eco** | cool and quiet (laptops) |
-| **Night** | Eco by day, full speed at night |
-| **Always on** | full speed, never sleeps until you switch it off |
+| 🚀 **Full speed** | for PCs that only mine |
+| ⚖️ **Balanced** | mine and still use the PC |
+| 🍃 **Eco** | cool and quiet, good for laptops |
+| 🌙 **Night** | Eco by day, full speed at night |
+| 🔋 **Always on** | full speed, never sleeps until you switch it off |
 
-## Commands
+Change it any time: `monmine mode eco`, the menu, or your phone.
+
+## ✨ What you get
+
+- 💰 **Live mined counter**: see your Monero add up every second
+- ⚡ **Electricity check**: watts and cost per PC, and whether mining pays off
+- 📱 **Phone control**: start, stop and change modes from any device on your Wi-Fi
+- 🔄 **Updates itself** and finds the hub again if its address changes
+- 🩺 **`monmine doctor`** finds problems and tells you the fix
+
+## ⌨️ Commands
 
 | | |
 |---|---|
 | `monmine` | open the menu |
 | `monmine dashboard` | watch every PC mine, live |
 | `monmine doctor` | find problems and how to fix them |
-| `monmine mode always` | change the mode |
+| `monmine mode always` | change the mining mode |
 | `monmine remove` | delete MONMINE completely |
 
-Everything else: [the full guide](docs/GUIDE.md) · website: [monmine.vercel.app](https://monmine.vercel.app/)
+📖 Everything else is in **[the full guide](docs/GUIDE.md)**: getting paid, laptops, Windows Security, all commands.
 
-> Only use computers you own. CPU mining earns little, and an old PC can cost more in electricity than it earns: check with the [calculator](https://monmine.vercel.app/#cost).
+---
+
+<p align="center">
+  <b>Only use computers you own.</b> CPU mining earns little, and an old PC can cost more in electricity than it earns.<br>
+  Check yours with the <a href="https://monmine.vercel.app/#cost">calculator</a> first.
+</p>
+<p align="center">⭐ If MONMINE is useful to you, star the repo. It helps others find it.</p>
