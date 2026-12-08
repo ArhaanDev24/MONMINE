@@ -1,11 +1,11 @@
 {
-  "version": "3.7.6",
+  "version": "3.7.7",
   "date": "2026-12-08",
   "xmrig": "v6.27.0",
   "notes": [
+    "Stop this PC (monmine stop) now always stops the miner (XMRig) too, also on Macs",
     "Hub: set one PC by name from the command line (monmine mode eco HP-Laptop, or all)",
     "Fixes: no restart loop when an update isn't available yet, safer web dashboard, electricity price checks, doctor hints for joined PCs",
-    "Hub: Each PC (menu P) sets one PC's mode, stay awake, save electricity and start at boot, or pauses it; also per PC on the web dashboard",
-    "Joined PCs follow the hub: mining settings (mode, stay awake, start at boot, electricity) are changed only on the hub or your phone"
+    "Hub: Each PC (menu P) sets one PC's mode, stay awake, save electricity and start at boot, or pauses it; also per PC on the web dashboard"
   ]
 }

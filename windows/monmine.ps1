@@ -194,13 +194,23 @@ function Register-Daemon {
       -Settings $settings -Force | Out-Null
 }
 
+function Get-OurXmrig {
+  Get-CimInstance Win32_Process -Filter "Name = 'xmrig.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $XmrigExe -or
+                   $_.ExecutablePath.ToLower().StartsWith($BinDir.ToLower())) }
+}
+
 function Stop-Miners {
   Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-  Get-Process xmrig -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $XmrigExe } | Stop-Process -Force
-  # the daemon itself (pythonw running our daemon.py)
+  # the daemon first (pythonw running our daemon.py), so it can't start the miner again
   Get-CimInstance Win32_Process -Filter "Name like 'python%'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -like "*$Root\lib\daemon.py*" } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  # then the miner: Windows doesn't stop child processes when their parent ends
+  Get-OurXmrig | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Start-Sleep -Seconds 2
+  $left = @(Get-OurXmrig)
+  if ($left.Count -gt 0) { Warn "XMRig is still running (PID $($left.ProcessId -join ', ')): restart the PC to stop it" }
 }
 
 function Add-ToPath {

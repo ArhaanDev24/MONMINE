@@ -49,6 +49,16 @@ def powershell(script):
     return output(["powershell", "-NoProfile", "-Command", script])
 
 
+def leftover_xmrig():
+    """Is an XMRig from this install running (e.g. left behind after a stop)?"""
+    if mm.IS_WINDOWS:
+        out = powershell("(Get-CimInstance Win32_Process -Filter \"Name = 'xmrig.exe'\" | Where-Object "
+                         "{ $_.ExecutablePath -ieq '%s' }).ProcessId" % mm.XMRIG_BIN.replace("'", "''"))
+    else:
+        out = output(["pgrep", "-f", "^" + mm.XMRIG_BIN + " --config"])
+    return bool((out or "").strip())
+
+
 # ── checks ───────────────────────────────────────────────────────────────────
 def check_pc(r, cfg):
     r.section("This PC")
@@ -288,6 +298,9 @@ def check_mining(r, cfg):
     check_defender(r)
     agent = mm.read_json(os.path.join(mm.RUN_DIR, "agent.json"), {}) or {}
     if not agent or time.time() - agent.get("at", 0) > 90:
+        if leftover_xmrig():
+            r.bad("XMRig is still running although MONMINE is stopped",
+                  "run: monmine stop   (it stops the miner too; or restart the PC)")
         r.bad("MONMINE's background service isn't running",
               "run: monmine start   (it also starts by itself when the PC boots)")
         return

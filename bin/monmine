@@ -214,6 +214,7 @@ write_service() {
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>15</integer>
+  <key>ExitTimeOut</key><integer>40</integer>
   <!-- Interactive = no launchd CPU throttling, and P-cores on Apple Silicon -->
   <key>ProcessType</key><string>Interactive</string>
   <key>StandardOutPath</key><string>$(xml_escape "$LOG_DIR/daemon.log")</string>
@@ -353,7 +354,8 @@ cmd_start() {
   [ -x "$XMRIG_BIN" ] || cmd_build
   case "$(service_kind)" in
     launchd)
-      [ -f "$PLIST" ] || write_service
+      # older plists lack ExitTimeOut (launchd then kills the daemon before it stops XMRig)
+      { [ -f "$PLIST" ] && grep -q ExitTimeOut "$PLIST"; } || write_service
       as_root launchctl enable "system/$LABEL"
       if service_running; then as_root launchctl kickstart -k "system/$LABEL"
       else as_root launchctl bootstrap system "$PLIST"; fi ;;
@@ -366,6 +368,26 @@ cmd_start() {
   info "MONMINE is running on this PC (starts automatically at boot)"
 }
 
+# "[ ]" and "[d]" match a space and a d, but never these command lines themselves (sudo pkill …)
+XMRIG_PAT="${XMRIG_BIN}[ ]--config"; DAEMON_PAT="$MONMINE_HOME/lib/[d]aemon.py"
+xmrig_pids() { pgrep -f "$XMRIG_PAT" 2>/dev/null || true; }
+
+stop_leftovers() { # make sure this install's daemon and miner are really gone
+  local _
+  for _ in $(seq 1 20); do  # the daemon stops XMRig itself as it exits
+    pgrep -f "$DAEMON_PAT" >/dev/null 2>&1 || break
+    sleep 1
+  done
+  as_root pkill -f "$DAEMON_PAT" 2>/dev/null || true
+  [ -n "$(xmrig_pids)" ] || return 0
+  as_root pkill -f "$XMRIG_PAT" 2>/dev/null || true
+  for _ in 1 2 3 4 5; do [ -n "$(xmrig_pids)" ] || break; sleep 1; done
+  [ -z "$(xmrig_pids)" ] || as_root pkill -9 -f "$XMRIG_PAT" 2>/dev/null || true
+  sleep 1
+  if [ -n "$(xmrig_pids)" ]; then warn "XMRig is still running (PID $(xmrig_pids | tr '\n' ' ')): restart the PC to stop it"
+  else info "XMRig stopped"; fi
+}
+
 cmd_stop() {
   case "$(service_kind)" in
     launchd)
@@ -373,6 +395,7 @@ cmd_stop() {
       as_root launchctl disable "system/$LABEL" ;;
     systemd) as_root systemctl disable -q --now monmine 2>/dev/null || true ;;
   esac
+  stop_leftovers
   info "Stopped on this PC (stays off after reboot until: monmine start)"
 }
 
@@ -401,8 +424,8 @@ cmd_remove() { # everything MONMINE put on this PC, then the folder itself (tui.
   safe_to_delete "$MONMINE_HOME" || die "$MONMINE_HOME doesn't look like a MONMINE folder; not deleting anything."
   [ "$(id -u)" = 0 ] || { step "Your password is needed to remove the background service"; sudo -v; }
   step "Stopping mining and removing the background service"
-  pkill -f "$MONMINE_HOME/lib/daemon.py" 2>/dev/null || true
-  pkill -f "$XMRIG_BIN" 2>/dev/null || true
+  as_root pkill -f "$DAEMON_PAT" 2>/dev/null || true
+  as_root pkill -f "$XMRIG_PAT" 2>/dev/null || true
   cmd_uninstall >/dev/null 2>&1 || true
   [ -L "$LINK" ] && as_root rm -f "$LINK"
   if [ "$OS" = Darwin ]; then
@@ -485,6 +508,7 @@ cmd_tune() { # benchmark thread counts: lib/tune.py does the work on every OS
       launchd) as_root launchctl bootout "system/$LABEL" 2>/dev/null || true ;;
       systemd) as_root systemctl stop monmine ;;
     esac
+    stop_leftovers
   fi
   # as root, like the background service: same huge pages, MSR and power sensors
   as_root python3 "$MONMINE_HOME/lib/tune.py" "$@" || warn "The benchmark didn't finish."

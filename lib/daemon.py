@@ -77,6 +77,15 @@ def clean_stats(st):
             else hp if isinstance(hp, bool) else None}
 
 
+def die_with_parent():
+    """Linux: XMRig gets SIGTERM if the daemon dies, even when it's killed hard."""
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, int(signal.SIGTERM))  # PR_SET_PDEATHSIG
+    except Exception:
+        pass
+
+
 def log(msg):
     sys.stdout.write("[%s] %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg))
     sys.stdout.flush()
@@ -944,6 +953,8 @@ class Agent:
             pass
 
     def start_xmrig(self, cfg, group, threads=None):
+        if self.stopping:  # stopping: never start the miner again
+            return
         conf = mm.xmrig_config(cfg, group, self.mode_now, efficient=self.efficient, threads=threads, rx=self.rx)
         h = json.dumps(conf, sort_keys=True)
         if self.running() and h == self.config_hash:
@@ -965,7 +976,8 @@ class Agent:
             pass
         log("starting XMRig → %s (%s…)" % (group["POOL_URL"], group["WALLET"][:8]))
         self.proc = subprocess.Popen([mm.XMRIG_BIN, "--config=" + mm.XMRIG_CONFIG], cwd=mm.RUN_DIR,
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                     preexec_fn=die_with_parent if platform.system() == "Linux" else None)
         self.started_at = time.time()
 
     def stop_xmrig(self):
@@ -1358,6 +1370,11 @@ def main():
 
     def shutdown(*_):
         agent.stopping = True
+        try:  # stop the miner now: launchd/systemd only wait a few seconds before killing us
+            if agent.proc is not None and agent.proc.poll() is None:
+                agent.proc.terminate()
+        except OSError:
+            pass
     for sig in (signal.SIGTERM, signal.SIGINT, getattr(signal, "SIGBREAK", None)):
         if sig is not None:
             signal.signal(sig, shutdown)
