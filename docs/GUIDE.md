@@ -135,17 +135,19 @@ You rarely need these, because the menu does everything.
 | `monmine guide` [1-7] | The step-by-step setup guide in the terminal (also **[H]** in the menu) |
 | `monmine dashboard` / `status` | Live dashboard / one-shot status |
 | `monmine demo` | Show the dashboard with a fake 3‑PC group |
-| `monmine group start` / `stop` | Start or stop mining on every PC |
+| `monmine group start` / `stop` | Start or stop mining on every PC (hub) |
 | `monmine start` / `stop` | This PC only (`stop` stays off after a reboot) |
 | `monmine code` | Show the group PIN and how to join |
 | `monmine wallet` | Change the group's wallet or pool (on the hub) |
 | `monmine tune` [sec\|quick] | Benchmark this PC: fastest and most efficient thread counts (MONMINE also does this by itself) |
 | `monmine logs` / `update` | Miner log / update MONMINE |
 | `monmine uninstall` | Remove the background service, keep the folder and settings |
-| `monmine mode` [full\|balanced\|eco\|night\|always] | Mining mode for this PC (no argument: choose for all PCs or one) |
-| `monmine power` [save on\|off] | Electricity use and cost; *Save electricity* on or off |
-| `monmine autostart` [on\|off] | Start mining when the PC turns on (on the hub: `autostart hub on\|off` for the hub itself) |
-| `monmine awake` [always\|plugged\|off] | Stay awake: mine until switched off, only while plugged in, or let the PC sleep |
+| `monmine mode` [full\|balanced\|eco\|night\|always] | Mining mode (hub; no argument: choose for all PCs or one) |
+| `monmine power` [save on\|off] | Electricity use and cost; *Save electricity* on or off (hub) |
+| `monmine autostart` [on\|off] | Start mining when the PC turns on (hub; `autostart hub on\|off` for the hub itself) |
+| `monmine awake` [always\|plugged\|off] | Stay awake: mine until switched off, only while plugged in, or let the PC sleep (hub) |
+
+**Joined PCs follow the hub.** Mining settings (mode, stay awake, start at boot, electricity, stop/start all) are changed only on the hub or the web dashboard. On a joined PC these commands just show the current setting.
 | `monmine remove` | **Delete MONMINE completely** from this PC (asks you to type DELETE) |
 | `monmine defender` | Windows: open Windows Security to allow the miner |
 | `monmine setup` | Run the setup again (create or join a different group) |
@@ -178,7 +180,7 @@ The usual suspects:
 
 ## Mining modes
 
-Choose how hard each PC works: **`monmine` → [M] Mining mode**, the dashboard on your phone, or `monmine mode eco` on a PC.
+Choose how hard each PC works: **`monmine` → [M] Mining mode**, the dashboard on your phone, or `monmine mode eco` on the hub.
 
 | Mode | What it does |
 |---|---|
@@ -201,11 +203,11 @@ It's on by default. Switch it on the hub: **`monmine` → [X] Settings → [A] S
 | `monmine autostart on` / `off` | all joined PCs |
 | `monmine autostart hub on` / `off` | the hub itself (keep it on: while the hub is off, nobody can control the group) |
 
-One PC can have its own setting: pick it in the menu, use the checkbox in its row on the web dashboard, or type `monmine autostart on` / `off` / `group` on that PC. A PC with it off keeps mining until it restarts; after that, type `monmine start` on it.
+One PC can have its own setting: pick it in the menu, use the checkbox in its row on the web dashboard, or on the hub. A PC with it off keeps mining until it restarts; after that, type `monmine start` on it.
 
 ## Stay awake
 
-A sleeping PC doesn't mine. Setup asks this for every PC. Change it later: **`monmine` → [Z] Stay awake**, the *Stay awake* menu on the web dashboard, or `monmine awake always` on a PC.
+A sleeping PC doesn't mine. Setup asks this on the hub; joined PCs follow it. Change it on the hub: **`monmine` → [Z] Stay awake** (for all PCs or one), or the *Stay awake* menu on the web dashboard.
 
 | Setting | What it does |
 |---|---|

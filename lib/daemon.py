@@ -129,6 +129,11 @@ class Hub:
         recent = [t for t in self.all_fails if now - t < ALL_WINDOW]
         return len(recent) >= ALL_FAILS
 
+    def hub_only_text(self):
+        me = next((n.get("name") for n in self.nodes.values() if n.get("is_hub")), None) or "the hub PC"
+        return ("Mining settings are changed on the hub (%s): run monmine there, or open http://%s:%s on your phone."
+                % (me, mm.lan_ip(), self.port))
+
     def masked_wallet(self):
         w = self.cfg["WALLET"]
         return w[:6] + "…" + w[-6:] if w else ""
@@ -369,6 +374,11 @@ class Hub:
         return best
 
     def control(self, body):
+        if body.get("from_pc"):
+            # a joined PC: it may only take itself off the list ('monmine remove');
+            # every mining setting is changed on the hub (or the web dashboard it serves)
+            if set(body) - {"from_pc", "forget"} or str(body.get("forget", "")) != str(body["from_pc"]):
+                return {"error": self.hub_only_text()}
         if body.get("update"):
             # "Update all PCs": every PC (this hub included) updates itself to the
             # newest version and restarts. Only ever installs the official release.

@@ -59,7 +59,7 @@ Every PC then mines by itself, keeps going after a restart and updates itself. N
 | 🌙 **Night** | Eco by day, full speed at night |
 | 🔋 **Always on** | full speed, never sleeps until you switch it off |
 
-Change it any time: `monmine mode eco`, the menu, or your phone.
+Change it any time on the hub (`monmine mode eco` or the menu) or on your phone. Joined PCs follow the hub.
 
 ## ✨ What you get
 

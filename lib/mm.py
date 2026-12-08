@@ -679,6 +679,9 @@ def hub_call(cfg, path, payload=None, timeout=5, addrs=None):
         addrs = ["127.0.0.1"] if cfg["ROLE"] == "hub" else cfg["HUB_ADDRS"].split()
         if _last_good.get("addr") in addrs:  # the address that worked last time goes first
             addrs = [_last_good["addr"]] + [a for a in addrs if a != _last_good["addr"]]
+    if path == "/api/control" and cfg.get("ROLE") != "hub" and isinstance(payload, dict):
+        # tells the hub this comes from a joined PC: those only follow the hub's settings
+        payload = dict(payload, from_pc=read_conf_file(LOCAL_CONF).get("NODE_ID") or "?")
     for a in addrs:
         try:
             out = http_json("http://%s:%s%s" % (a, cfg["HUB_PORT"], path), payload,

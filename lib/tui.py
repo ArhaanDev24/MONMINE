@@ -588,16 +588,11 @@ def wizard_join(laptop, hub=None):
             return False, "another PC in the group already uses that name"
         return worker_check(v)
     worker = ask("Name for this PC", worker, name_check)
-    section("Stay awake")
-    note("Should this PC keep mining when nobody is using it?")
-    awake = choose_awake(group_ok=True)
-    if awake == "always":
-        always_note()
     mm.save_values(mm.CONF, {"ROLE": "member", "GROUP_NAME": reply["group"], "GROUP_SECRET": reply["secret"],
                              "GROUP_PIN": "", "HUB_ADDRS": addr, "HUB_PORT": str(port), "WALLET": ""})
     write_local(worker, laptop)
-    mm.save_values(mm.LOCAL_CONF, {"AWAKE_WANT": awake})  # sent to the hub with the first check-in
-    ok_line("This PC starts mining by itself whenever it turns on (change it on the hub: Settings)")
+    mm.save_values(mm.LOCAL_CONF, {"AWAKE_WANT": ""})
+    ok_line("This PC follows the group's settings (mode, stay awake, start at boot); change them on the hub")
     return True
 
 
@@ -713,6 +708,47 @@ def fetch(cfg, timeout=2):
         return None, str(e)
 
 
+def hub_web(cfg):
+    addrs = (cfg.get("HUB_ADDRS") or "").split()
+    return "http://%s:%s" % (addrs[0], cfg["HUB_PORT"]) if addrs else ""
+
+
+def hub_only_text(cfg, data=None):
+    """Where a joined PC's owner changes mining settings: on the hub."""
+    name = next((n["name"] for n in (data or {}).get("nodes", []) if n.get("hub")), "") or "the hub PC"
+    web = hub_web(cfg)
+    return "Mining settings are changed on the hub (%s): run monmine there%s." % (
+        name, ", or open %s on your phone" % web if web else "")
+
+
+def follows_hub(cfg, args=None, screen=True):
+    """On a joined PC, settings are read-only. Returns an exit code there, None on the hub."""
+    if cfg.get("ROLE") == "hub":
+        return None
+    data, err = fetch(cfg, timeout=3)
+    if args:
+        print(hub_only_text(cfg, data))
+        return 1
+    if screen and TTY:
+        clear()
+        header("%sThis PC's settings%s" % (BOLD, RESET))
+    lid = mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID")
+    me = next((n for n in data["nodes"] if n["id"] == lid), None) if data else None
+    if me:
+        print("  Mining mode:       %s" % mm.mode_label(me.get("mode") or "", me.get("mode_now")))
+        print("  Stay awake:        %s" % mm.AWAKE.get(me.get("awake") or data.get("awake") or "plugged",
+                                                         mm.AWAKE["plugged"])[0])
+        print("  Starts at boot:    %s" % autostart_label(me))
+        print("  Save electricity:  %s" % ("on" if data.get("efficient") else "off"))
+        print()
+    elif err:
+        bad_line("Can't reach the hub: %s" % err)
+    note(hub_only_text(cfg, data))
+    if screen and TTY:
+        pause()
+    return 0
+
+
 def local_snapshot(cfg):
     """What this PC knows by itself when the hub can't be reached."""
     st = mm.read_json(os.path.join(mm.RUN_DIR, "local_stats.json"), {}) or {}
@@ -792,7 +828,7 @@ def fmt_w(w):
     return ("%.0f" % w) if w >= 10 else ("%.1f" % w)
 
 
-def render_dashboard(data, err, frame, scene, notice="", demo=False):
+def render_dashboard(data, err, frame, scene, notice="", demo=False, hub=True):
     width, height = term_size()
     mining = bool(data and data["mining"])
     out = []
@@ -879,7 +915,8 @@ def render_dashboard(data, err, frame, scene, notice="", demo=False):
     if notice:
         out.append("  " + notice)
     toggle = "stop all" if mining else "start all"
-    keys = [("G", toggle), ("A", "add a PC"), ("E", "electricity"), ("R", "refresh"), ("Q", "back")]
+    keys = ([("G", toggle), ("A", "add a PC"), ("E", "electricity")] if hub else [("A", "add a PC")]) + [
+        ("R", "refresh"), ("Q", "back")]
     out.append("  " + "   ".join("%s[%s]%s %s" % (ORANGE, k, RESET, v) for k, v in keys))
     home()
     lines = [cut(l, width - 1) + "\033[K" for l in out[: max(5, height - 1)]]
@@ -905,7 +942,8 @@ def dashboard(cfg, demo_source=None):
                     last = time.time()
                     if data:
                         data["_got"] = last  # the mined counter ticks on from here
-                render_dashboard(data, err, frame, scene, notice, demo=bool(demo_source))
+                render_dashboard(data, err, frame, scene, notice, demo=bool(demo_source),
+                                 hub=cfg["ROLE"] == "hub" or bool(demo_source))
                 frame += 1
                 k = r.key(0.4)
                 if not k:
@@ -921,7 +959,7 @@ def dashboard(cfg, demo_source=None):
                     pause()
                     cursor(False)
                     clear()
-                if k == "e" and not demo_source:
+                if k == "e" and not demo_source and cfg["ROLE"] == "hub":
                     cursor(True)
                     r.normal()
                     try:
@@ -931,7 +969,7 @@ def dashboard(cfg, demo_source=None):
                     cursor(False)
                     clear()
                     last = 0
-                if k == "g" and data and not demo_source:
+                if k == "g" and data and not demo_source and cfg["ROLE"] == "hub":
                     want = not data["mining"]
                     try:
                         mm.hub_call(cfg, "/api/control", {"mining": want})
@@ -1021,6 +1059,8 @@ def status(cfg):
 
 
 def group_control(cfg, on):
+    if cfg["ROLE"] != "hub":
+        return follows_hub(cfg, ["group"])
     try:
         mm.hub_call(cfg, "/api/control", {"mining": on})
         ok_line("Every PC in “%s” will %s within ~15 seconds." % (cfg["GROUP_NAME"], "start mining" if on else "stop mining"))
@@ -1112,6 +1152,8 @@ def ask_power_price(cfg):
 
 
 def mode_screen(cfg):
+    if follows_hub(cfg) is not None:
+        return
     clear()
     header("%sMining mode%s" % (BOLD, RESET))
     data, err = fetch(cfg, timeout=3)
@@ -1163,6 +1205,8 @@ def mode_screen(cfg):
 
 
 def awake_screen(cfg):
+    if follows_hub(cfg) is not None:
+        return
     clear()
     header("%sStay awake%s" % (BOLD, RESET))
     data, err = fetch(cfg, timeout=3)
@@ -1207,6 +1251,8 @@ def awake_screen(cfg):
 
 def awake_cli(cfg, args):
     """monmine awake [always|plugged|off|group]: this PC's own sleep setting."""
+    if cfg["ROLE"] != "hub" and args:
+        return follows_hub(cfg, args)
     if not args:
         return awake_screen(cfg) or 0
     want = args[0].lower()
@@ -1241,6 +1287,8 @@ def autostart_label(n):
 
 def autostart_screen(cfg):
     """Start when the PC turns on: for the joined PCs (group) and the hub (its own)."""
+    if follows_hub(cfg) is not None:
+        return
     clear()
     header("%sStart when the PC turns on%s" % (BOLD, RESET))
     data, err = fetch(cfg, timeout=3)
@@ -1292,6 +1340,8 @@ def autostart_screen(cfg):
 
 def autostart_cli(cfg, args):
     """monmine autostart [on|off|group] (hub: [hub] on|off)."""
+    if cfg["ROLE"] != "hub" and args:
+        return follows_hub(cfg, args)
     if not args:
         return autostart_screen(cfg) or 0
     words = [a.lower() for a in args]
@@ -1363,6 +1413,10 @@ def power_screen(cfg):
     note("Measured where the computer allows it (Macs, most Linux PCs), otherwise estimated")
     note("from the CPU and how hard it mines. The wall socket can read a little higher.")
     print()
+    if cfg["ROLE"] != "hub":
+        note(hub_only_text(cfg, data))
+        pause()
+        return
     if data:
         on = bool(data.get("efficient"))
         k = choose([("p", "Set the electricity price", ""),
@@ -1397,11 +1451,12 @@ def settings_menu(cfg):
     if cfg["ROLE"] == "hub":
         opts.append(("p", "Change the group PIN", "current: %s (PCs that already joined keep working)" % cfg["GROUP_PIN"]))
         opts.append(("o", "Remove offline PCs from the list", ""))
-    opts += [("m", "Mining mode", "Full speed, Balanced, Eco or Night, for all PCs or one"),
-             ("e", "Electricity price", "to see what mining costs and whether it pays off"),
-             ("z", "Stay awake", "mine until the PC is switched off, only while plugged in, or let it sleep")]
-    opts.append(("a", "Start when the PC turns on", "joined PCs and the hub start mining by themselves"
-                 if cfg["ROLE"] == "hub" else "set on the hub; this PC's own choice is here too"))
+        opts += [("m", "Mining mode", "Full speed, Balanced, Eco or Night, for all PCs or one"),
+                 ("e", "Electricity price", "to see what mining costs and whether it pays off"),
+                 ("z", "Stay awake", "mine until the PC is switched off, only while plugged in, or let it sleep"),
+                 ("a", "Start when the PC turns on", "joined PCs and the hub start mining by themselves")]
+    else:
+        opts.append(("v", "This PC's settings", "mode, stay awake, start at boot: changed on the hub"))
     opts += [("t", "Benchmark this PC", "MONMINE does this by itself; run it again after changing hardware"),
              ("u", "Update MONMINE", ""), ("s", "Run setup again", "create or join a different group"),
              ("x", "Remove MONMINE completely from this PC", ""), ("b", "Back", "")]
@@ -1426,6 +1481,8 @@ def settings_menu(cfg):
         awake_screen(cfg)
     elif k == "a":
         autostart_screen(cfg)
+    elif k == "v":
+        follows_hub(cfg)
     elif k == "t":
         run_bin("tune")
         pause()
@@ -1512,10 +1569,9 @@ def guide_pages(cfg):
             "2. How should this PC mine?   1  (Join your group, found on your network)",
             "3. PIN                        " + pin_txt,
             "4. Name for this PC           Enter",
-            "5. Stay awake                 G  (same as the group)",
             "",
-            "Each PC now mines by itself, also after it restarts. Change that on the hub:",
-            "monmine → X Settings → A Start when the PC turns on.",
+            "Each PC now mines by itself, also after it restarts, with the group's settings.",
+            "Mode, stay awake and start at boot are changed on the hub (or your phone).",
             "",
             "No Join option? Press J and type the hub's address, then the PIN.",
         ]),
@@ -1542,11 +1598,14 @@ def guide_pages(cfg):
             "",
             "  open the menu              monmine",
             "  watch all PCs              monmine dashboard",
+            "  stop / start this PC       monmine stop   ·   monmine start",
+            "  electricity cost           monmine power",
+            "",
+            "  On the hub (or your phone):",
             "  stop / start all PCs       monmine group stop   ·   monmine group start",
             "  quieter                    monmine mode eco",
             "  never sleep                monmine mode always",
-            "  start when the PC turns on monmine autostart on   (it's on for every PC by default)",
-            "  electricity cost           monmine power",
+            "  start when the PC turns on monmine autostart on   (on by default)",
             "  use less electricity       monmine power save on",
             "  show the PIN (hub)         monmine code",
             "  change wallet (hub)        monmine wallet",
@@ -1565,7 +1624,7 @@ def guide_pages(cfg):
             "                            history → xmrig.exe → Actions → Allow on device (monmine defender)",
             "Can't reach the pool        school/office/public Wi-Fi blocks mining: try at home",
             "Phone can't open dashboard  same Wi-Fi as the hub, mobile data off",
-            "Laptop not mining           plug it in, or: monmine awake always",
+            "Laptop not mining           plug it in, or on the hub: monmine awake always",
             "Hub PC switched off         nothing to do: the other PCs keep mining (also after a restart)",
             "Start over                  monmine setup",
         ]),
@@ -1682,7 +1741,7 @@ def update_screen(cfg):
                                          (GOLD + "→ needs the update" if old else GREEN + "✓ up to date") + RESET))
     print()
     opts = []
-    if data:
+    if data and cfg["ROLE"] == "hub":
         opts.append(("a", "Update all PCs", "recommended: every PC updates itself and keeps mining"))
     if info["newer"]:
         opts.append(("t", "Update only this PC", ""))
@@ -1726,6 +1785,8 @@ def update_screen(cfg):
 
 def power_save(cfg, on):
     """Save electricity on/off for all PCs."""
+    if cfg["ROLE"] != "hub":
+        return follows_hub(cfg, ["power"])
     try:
         r = mm.hub_call(cfg, "/api/control", {"efficient": "1" if on else "0"})
     except Exception as e:
@@ -1744,6 +1805,8 @@ def power_save(cfg, on):
 
 def power_cli(cfg, args):
     """monmine power [save on|off]"""
+    if cfg["ROLE"] != "hub" and args:
+        return follows_hub(cfg, args)
     if len(args) >= 2 and args[0] == "save" and args[1] in ("on", "off"):
         return power_save(cfg, args[1] == "on")
     if args:
@@ -1772,6 +1835,8 @@ def power_hint(data):
 
 def mode_cli(cfg, args):
     """monmine mode [full|balanced|eco|night|auto]: this PC's own mode."""
+    if cfg["ROLE"] != "hub" and args:
+        return follows_hub(cfg, args)
     if not args:
         return mode_screen(cfg) or 0
     want = args[0].lower()
@@ -1845,19 +1910,24 @@ def menu():
         print("  This PC: %s%s%s (%s%s) — %s\n" % (BOLD, cfg["WORKER_NAME"], RESET, role,
                                                  ", laptop" if cfg.get("LAPTOP") == "1" else "", here))
         group_on = bool(data and data["mining"])
+        is_hub = cfg["ROLE"] == "hub"
+        if not is_hub and me and me.get("mode_now"):
+            print("  %sMode: %s · Stay awake: %s · set on the hub%s\n" % (
+                DIM, mm.mode_label(me.get("mode") or "", me.get("mode_now")), awake_hint(data, me).replace("this PC: ", ""),
+                RESET))
         opts = [
             ("d", "Live dashboard", "watch every PC dig"),
-            ("a", "Add another PC", "show the PIN" if cfg["ROLE"] == "hub" else ""),
-            ("g", "Stop mining on all PCs" if group_on else "Start mining on all PCs", ""),
+            ("a", "Add another PC", "show the PIN" if is_hub else ""),
+        ] + ([("g", "Stop mining on all PCs" if group_on else "Start mining on all PCs", "")] if is_hub else []) + [
             ("s", "Stop this PC" if me and me["online"] else "Start this PC", ""),
-            ("w", "Wallet & pool", "where your earnings go" if cfg["WALLET"] or cfg["ROLE"] != "hub"
+            ("w", "Wallet & pool", "where your earnings go" if cfg["WALLET"] or not is_hub
              else ORANGE + "connect your wallet to start mining!" + RESET),
-            ("m", "Mining mode", mode_hint(data, me)),
-            ("e", "Electricity", power_hint(data)),
-            ("z", "Stay awake", awake_hint(data, me)),
+        ] + ([("m", "Mining mode", mode_hint(data, me))] if is_hub else []) + [
+            ("e", "Electricity", power_hint(data) if is_hub else "see what your PCs use"),
+        ] + ([("z", "Stay awake", awake_hint(data, me))] if is_hub else []) + [
             ("c", "Check everything", "finds and explains connection or pool problems"),
             ("l", "Logs", ""),
-            ("x", "Settings", "PIN, tune, update, remove"),
+            ("x", "Settings", "PIN, tune, update, remove" if is_hub else "tune, update, remove"),
             ("h", "Help & guide", "step by step: wallet, adding PCs, phone, problems"),
         ] + ([("u", "Update MONMINE", "version %s is ready" % upd["version"])] if upd.get("newer") else []) + [
             ("q", "Quit", "mining continues in the background"),

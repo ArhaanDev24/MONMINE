@@ -145,10 +145,9 @@ Do this on every other computer. Same Wi-Fi as the hub.
 | **How should this PC mine?** | Press **1** (*Join "Home miners"*, found on your network) |
 | **PIN** | Type the 4-digit PIN from the hub, press **Enter** |
 | **Name for this PC** | Press **Enter** |
-| **Stay awake** | Press **G** (*Same as the group*) |
 | Password (Mac/Linux) | Type your computer password, press **Enter** |
 
-Done. This PC now mines into the same wallet.
+Done. This PC now mines into the same wallet, with the group's settings. Mode, stay awake and start at boot are changed only on the hub (or your phone).
 
 **No "Join" option?** The PC didn't find the hub by itself:
 1. Press **J** (*Join a group by address*).
@@ -205,14 +204,14 @@ To change something, type `monmine` in a terminal to open the menu, or use these
 |---|---|
 | Open the menu | `monmine` |
 | Watch all PCs mine | `monmine dashboard` |
-| Stop all PCs | `monmine group stop` |
-| Start all PCs again | `monmine group start` |
 | Stop only this PC | `monmine stop` |
-| Start mining when the PC turns on (on by default) | `monmine autostart on` |
-| Make this PC quieter | `monmine mode eco` |
-| Mine nonstop, never sleep | `monmine mode always` |
 | See electricity cost | `monmine power` |
-| Use less electricity | `monmine power save on` |
+| Stop all PCs (on the hub) | `monmine group stop` |
+| Start all PCs again (on the hub) | `monmine group start` |
+| Start mining when the PC turns on (on the hub; on by default) | `monmine autostart on` |
+| Make a PC quieter (on the hub) | `monmine mode eco` |
+| Mine nonstop, never sleep (on the hub) | `monmine mode always` |
+| Use less electricity (on the hub) | `monmine power save on` |
 | See the PIN again (on the hub) | `monmine code` |
 | Change the wallet (on the hub) | `monmine wallet` |
 | Find a problem | `monmine doctor` |
@@ -280,7 +279,7 @@ Nothing to do. The other PCs keep mining to your wallet with the last settings, 
 
 ### Laptop isn't mining
 
-By default, laptops mine **only while plugged in**. Plug it in. To mine on battery too, type `monmine awake always` (it stops at 15% battery).
+By default, laptops mine **only while plugged in**. Plug it in. To mine on battery too, type `monmine awake always` on the hub (it stops at 15% battery).
 
 ### A PC doesn't mine after a restart
 

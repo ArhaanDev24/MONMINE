@@ -376,7 +376,7 @@ footer p { margin: 0; max-width: 46em; }
       <button class="px always" type="button" data-mode="always" aria-pressed="false"><span class="t">Always on</span><span class="d">Full speed until you switch it off</span>
         <span class="st">SPEED<span style="--v:100%"></span></span><span class="st">QUIET<span style="--v:20%;--c:var(--blue)"></span></span><span class="st">POWER<span style="--v:100%;--c:var(--red)"></span></span><span class="tagz">NEVER SLEEPS</span></button>
     </div>
-    <p class="modecmd">Change it anytime: <code id="modecmd">monmine mode full</code> — or from your phone.</p>
+    <p class="modecmd">Change it anytime on the hub: <code id="modecmd">monmine mode full</code> — or from your phone. Joined PCs follow it.</p>
     <div class="slides" id="slides" aria-roledescription="carousel" aria-label="More features">
       <div class="track">
         <div class="slide px" aria-roledescription="slide" aria-label="1 of 6"><canvas class="moon" data-art="night" width="22" height="22" aria-hidden="true"></canvas>
@@ -471,7 +471,7 @@ footer p { margin: 0; max-width: 46em; }
       <details><summary>I don't have a Monero wallet</summary><div class="a"><p>Install <b>Cake Wallet</b> (or the official Monero app) on your phone and create a wallet. Copy the address — it starts with a 4. The setup walks you through it.</p></div></details>
       <details><summary>Windows Security says “Trojan”</summary><div class="a"><p>It says that about every Monero miner. If you installed MONMINE yourself: <b>Windows Security → Protection history</b> → the item → <b>Actions → Allow on device</b>. Then run <code>monmine</code> again.</p></div></details>
       <details><summary>A PC can't find the group</summary><div class="a"><p>It must be on the same Wi-Fi as the hub. On a Mac, allow <b>Terminal</b> under <b>System Settings → Privacy &amp; Security → Local Network</b>.</p></div></details>
-      <details><summary>Can it mine while I'm away, with the lid closed?</summary><div class="a"><p>Yes: pick <b>Always on</b> in setup, or type <code>monmine mode always</code>. The PC never sleeps and mines until you switch it off. Laptops stop at 15% battery.</p></div></details>
+      <details><summary>Can it mine while I'm away, with the lid closed?</summary><div class="a"><p>Yes: pick <b>Always on</b> in setup, or type <code>monmine mode always</code> on the hub. The PC never sleeps and mines until you switch it off. Laptops stop at 15% battery.</p></div></details>
       <details><summary>When do I get paid?</summary><div class="a"><p>Automatically: the pool sends Monero to your wallet once you reach 0.3 XMR (you can lower it to 0.1 XMR on supportxmr.com). With home PCs that takes a while — see the calculator.</p></div></details>
       <details><summary>How do I update or remove it?</summary><div class="a"><p>It updates itself. To remove everything: <code>monmine remove</code></p></div></details>
       <details class="cmds" id="commands"><summary>All commands <small>type them in Terminal after installing</small></summary>
@@ -482,11 +482,11 @@ footer p { margin: 0; max-width: 46em; }
           <li><code id="cmd3">monmine doctor</code><span>Find problems and how to fix them</span><button class="mini" data-copy="cmd3" type="button" aria-label="Copy monmine doctor">Copy</button></li>
           <li><code id="cmdg">monmine guide</code><span>Step-by-step guide, right in the terminal</span><button class="mini" data-copy="cmdg" type="button" aria-label="Copy monmine guide">Copy</button></li>
           <li><code id="cmd4">monmine code</code><span>Show the PIN to add another PC</span><button class="mini" data-copy="cmd4" type="button" aria-label="Copy monmine code">Copy</button></li>
-          <li><code id="cmd5">monmine mode eco</code><span>Mining mode: full, balanced, eco, night or always</span><button class="mini" data-copy="cmd5" type="button" aria-label="Copy monmine mode eco">Copy</button></li>
-          <li><code id="cmd6">monmine awake always</code><span>Mine until the PC is switched off (plugged / off to allow sleep)</span><button class="mini" data-copy="cmd6" type="button" aria-label="Copy monmine awake always">Copy</button></li>
+          <li><code id="cmd5">monmine mode eco</code><span>Mining mode: full, balanced, eco, night or always (on the hub)</span><button class="mini" data-copy="cmd5" type="button" aria-label="Copy monmine mode eco">Copy</button></li>
+          <li><code id="cmd6">monmine awake always</code><span>Mine until the PC is switched off (on the hub)</span><button class="mini" data-copy="cmd6" type="button" aria-label="Copy monmine awake always">Copy</button></li>
           <li><code id="cmda">monmine autostart on</code><span>Start mining when the PC turns on (on by default; <code>off</code> to stop that)</span><button class="mini" data-copy="cmda" type="button" aria-label="Copy monmine autostart on">Copy</button></li>
           <li><code id="cmd7">monmine power</code><span>Electricity use and cost; set your price</span><button class="mini" data-copy="cmd7" type="button" aria-label="Copy monmine power">Copy</button></li>
-          <li><code id="cmd8">monmine group stop</code><span>Stop all PCs (group start to start again)</span><button class="mini" data-copy="cmd8" type="button" aria-label="Copy monmine group stop">Copy</button></li>
+          <li><code id="cmd8">monmine group stop</code><span>Stop all PCs (on the hub; group start to start again)</span><button class="mini" data-copy="cmd8" type="button" aria-label="Copy monmine group stop">Copy</button></li>
           <li><code id="cmd9">monmine stop</code><span>Stop this PC only (monmine start to resume)</span><button class="mini" data-copy="cmd9" type="button" aria-label="Copy monmine stop">Copy</button></li>
           <li><code id="cmd10">monmine wallet</code><span>Change the wallet or pool (on the hub)</span><button class="mini" data-copy="cmd10" type="button" aria-label="Copy monmine wallet">Copy</button></li>
           <li><code id="cmd11">monmine update</code><span>Update now (it also updates itself)</span><button class="mini" data-copy="cmd11" type="button" aria-label="Copy monmine update">Copy</button></li>
