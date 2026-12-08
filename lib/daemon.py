@@ -12,8 +12,10 @@ hub   : (first PC only) serves the group: PIN joining, check-ins, stats,
 import collections
 import hmac
 import json
+import math
 import os
 import platform
+import re
 import signal
 import socket
 import subprocess
@@ -43,6 +45,38 @@ IP_FAILS, IP_WINDOW = 5, 600          # 5 wrong PINs from one address → blocke
 ALL_FAILS, ALL_WINDOW = 20, 3600      # 20 wrong PINs in total → joining paused 1 hour
 
 
+NODE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def text(v, n):
+    """A PC's own text (name, status…) without control characters (no terminal escapes)."""
+    return CONTROL.sub("", str(v if v is not None else ""))[:n]
+
+
+def num(v):
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return 0.0
+    return f if math.isfinite(f) and f >= 0 else 0.0
+
+
+def clean_stats(st):
+    """A PC's miner stats with only the fields and types the hub uses (it shows them
+    on the web page, so nothing else gets through)."""
+    if not isinstance(st, dict):
+        return None
+    hr = st.get("hashrate") if isinstance(st.get("hashrate"), (list, tuple)) else []
+    hp = st.get("hugepages")
+    return {"hashrate": ([num(h) for h in hr[:3]] + [0.0, 0.0, 0.0])[:3],
+            "shares_good": int(num(st.get("shares_good"))), "shares_total": int(num(st.get("shares_total"))),
+            "uptime": int(num(st.get("uptime"))), "threads": int(num(st.get("threads"))),
+            "mem_mb": num(st.get("mem_mb")), "pool": text(st.get("pool"), 120), "rx": text(st.get("rx"), 10),
+            "hugepages": [int(num(x)) for x in hp[:2]] if isinstance(hp, (list, tuple))
+            else hp if isinstance(hp, bool) else None}
+
+
 def log(msg):
     sys.stdout.write("[%s] %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg))
     sys.stdout.flush()
@@ -65,7 +99,7 @@ class Hub:
         # estimated XMR mined by the group: every check-in adds hashrate × time since the last one
         self.mined = state.get("mined") or {"total": 0.0, "today": 0.0, "day": "", "since": time.time()}
         self.started = time.time()
-        self.balance = None
+        self.balance, self.balance_wallet = None, ""
         self.network = None
         self.price = None  # 1 XMR in the group's currency
         self.ext_at = 0
@@ -140,35 +174,35 @@ class Hub:
 
     # ── check-ins from every PC ─────────────────────────────────────────────
     def checkin(self, ip, body):
-        node_id = str(body.get("id", ""))[:64]
-        if not node_id:
-            raise ValueError("missing id")
-        stats = body.get("stats") if isinstance(body.get("stats"), dict) else None
+        node_id = str(body.get("id", ""))
+        if not NODE_ID_RE.match(node_id):
+            raise ValueError("missing or invalid id")
+        stats = clean_stats(body.get("stats"))
         self.refresh_external()
         with self.lock:
-            name = self.unique_name(node_id, str(body.get("name", "") or "PC")[:40])
+            name = self.unique_name(node_id, text(body.get("name") or "PC", 40).strip() or "PC")
             new = node_id not in self.nodes
             n = self.nodes.setdefault(node_id, {"first_seen": time.time()})
             offline_xmr = self.add_offline(n, body.get("offline"), stats)
             if not offline_xmr:  # (the offline report already covers the gap)
                 self.add_mined(n, stats, bool(body.get("mining")))
             n.update({
-                "name": name, "ip": ip, "os": str(body.get("os", ""))[:20],
-                "cpu": str(body.get("cpu", ""))[:80], "ram_mb": int(body.get("ram_mb", 0) or 0),
-                "mining": bool(body.get("mining")), "status": str(body.get("status", ""))[:120],
+                "name": name, "ip": ip, "os": text(body.get("os"), 20),
+                "cpu": text(body.get("cpu"), 80), "ram_mb": int(num(body.get("ram_mb"))),
+                "mining": bool(body.get("mining")), "status": text(body.get("status"), 120),
                 "laptop": bool(body.get("laptop")), "battery": bool(body.get("battery")),
-                "stats": stats, "last_seen": time.time(), "version": str(body.get("version", ""))[:20],
-                "latest": str(body.get("latest", "") or "")[:20],
-                "mode_now": str(body.get("mode_now", "") or "")[:10],
-                "awake_now": str(body.get("awake", "") or "")[:10],
-                "power_w": max(0.0, min(5000.0, float(body.get("power_w") or 0))),
+                "stats": stats, "last_seen": time.time(), "version": text(body.get("version"), 20),
+                "latest": text(body.get("latest"), 20),
+                "mode_now": text(body.get("mode_now"), 10),
+                "awake_now": text(body.get("awake"), 10),
+                "power_w": min(5000.0, num(body.get("power_w"))),
                 "power_src": "measured" if body.get("power_src") == "measured" else "estimated",
                 "efficient_now": bool(body.get("efficient")), "tuning": bool(body.get("tuning")),
                 "autostart_now": body.get("autostart") if body.get("autostart") in (True, False) else None,
                 "is_hub": bool(body.get("hub")),
             })
             req = str(body.get("awake_req", "") or "")
-            if req in mm.AWAKE or req == "group":
+            if new and (req in mm.AWAKE or req == "group"):
                 n["awake"] = "" if req == "group" else req  # chosen in setup; the PC sends it once
             pc_mode, pc_awake, pc_eff = n.get("mode", ""), n.get("awake", ""), n.get("efficient", "")
             pc_auto = n.get("autostart", "")
@@ -336,10 +370,7 @@ class Hub:
         }
 
     def power_price(self):
-        try:
-            return max(0.0, float(self.cfg.get("POWER_PRICE") or 0))
-        except ValueError:
-            return 0.0
+        return num(self.cfg.get("POWER_PRICE"))
 
     def money(self, watts, xmr_day):
         """Power, energy and money per day for some watts and XMR/day."""
@@ -360,11 +391,12 @@ class Hub:
             self.price = price
         b = mm.pool_balance(wallet, pool) if wallet else None
         if b is not None:
-            if self.balance and b["paid_xmr"] > self.balance["paid_xmr"] + 1e-9:
+            # a new wallet's earlier payouts are not a payout now
+            if self.balance and self.balance_wallet == wallet and b["paid_xmr"] > self.balance["paid_xmr"] + 1e-9:
                 self.event("payout", "Payout received: %s sent to your wallet!"
                            % mm.fmt_xmr(b["paid_xmr"] - self.balance["paid_xmr"]))
                 self.save()
-            self.balance = b
+            self.balance, self.balance_wallet = b, wallet
 
     def latest_version(self):
         """Newest MONMINE version any PC in the group has heard of."""
@@ -509,6 +541,8 @@ class Hub:
         if "power_price" in body:
             try:
                 price = float(str(body.get("power_price") or "0").replace(",", "."))
+                if not math.isfinite(price) or price < 0:
+                    raise ValueError
             except ValueError:
                 return {"error": "the price must be a number, like 8 or 0.25"}
             cur = str(body.get("currency") or self.cfg.get("CURRENCY") or "USD").strip().upper()[:5]
@@ -555,9 +589,12 @@ class Hub:
 
             def body(self):
                 n = int(self.headers.get("Content-Length") or 0)
-                if n > 65536:
-                    raise ValueError("too large")
-                return json.loads(self.rfile.read(n).decode() or "{}") if n else {}
+                if n > 65536 or n < 0:
+                    raise ValueError("bad request size")
+                body = json.loads(self.rfile.read(n).decode() or "{}") if n else {}
+                if not isinstance(body, dict):
+                    raise ValueError("expected a JSON object")
+                return body
 
             def do_GET(self):
                 path = self.path.split("?")[0]
@@ -591,7 +628,7 @@ class Hub:
                         return self.reply(200, hub.checkin(self.client_address[0], body))
                     if path == "/api/control":
                         return self.reply(200, hub.control(body))
-                except (ValueError, TypeError) as e:
+                except (ValueError, TypeError, AttributeError) as e:
                     return self.reply(400, {"error": str(e)})
                 self.reply(404, {"error": "not found"})
 
@@ -1058,6 +1095,10 @@ class Agent:
         if not ok:
             self.status = "update to %s failed, retrying in 30 min: %s" % (target, msg)
             return False
+        got = str(mm._read_release(os.path.join(mm.HOME, "version.json")).get("version") or mm.VERSION)
+        if not mm.newer(got, mm.VERSION) and not xmrig_changed:
+            log("MONMINE %s isn't available to this PC yet (it has the latest it can get); trying again in 30 min" % target)
+            return False
         if xmrig_changed:
             log("installing the new XMRig")
             if mm.IS_WINDOWS:
@@ -1435,10 +1476,10 @@ const $=id=>document.getElementById(id);
 const hr=h=>h>=1e6?(h/1e6).toFixed(2)+' MH/s':h>=1000?(h/1000).toFixed(2)+' kH/s':Math.round(h||0)+' H/s';
 const xmr=x=>x==null?'n/a':(x<0.001?x.toFixed(6):x.toFixed(4))+' XMR';
 const up=s=>{const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return(d?d+'d ':'')+h+'h '+m+'m'};
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let key=localStorage.getItem('mmkey'), data=null, SP=null, seen=null, walk={}, frame=0, lastEvent=0;
 async function api(p,body){const r=await fetch(p,{method:body?'POST':'GET',headers:{'Authorization':'Bearer '+(key||''),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});if(r.status==401)throw 401;return r.json()}
-async function login(){$('err').textContent='';const r=await fetch('api/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('pin').value})});const j=await r.json();
+async function login(){$('err').textContent='';let j;try{const r=await fetch('api/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('pin').value})});j=await r.json()}catch(e){$('err').textContent='The hub didn\'t answer. Is it switched on?';return}
  if(j.secret){key=j.secret;localStorage.setItem('mmkey',key);start()}else $('err').textContent=j.error||'wrong PIN'}
 $('pin').addEventListener('keyup',e=>{if(e.key==='Enter')login()});
 async function setWallet(){$('wmsg').textContent='checking…';$('wmsg').style.color='';
@@ -1473,7 +1514,7 @@ async function setEffPc(node,on){const j=await api('api/control',{efficient:on?'
  toast(j.error?'✗ '+j.error:on?'✓ Save electricity on for this PC':'✓ Save electricity off for this PC');tick()}
 async function setPrice(){const j=await api('api/control',{power_price:$('eprice').value.trim()||'0',currency:$('ecur').value.trim()||'USD'});
  $('emsg').textContent=j.error?'✗ '+j.error:'✓ saved';$('emsg').style.color=j.error?'var(--bad)':'var(--ok)';tick()}
-async function toggle(){if(data.mining&&!confirm('Stop mining on ALL PCs in the group?'))return;await api('api/control',{mining:!data.mining});tick()}
+async function toggle(){if(!data)return;if(data.mining&&!confirm('Stop mining on ALL PCs in the group?'))return;await api('api/control',{mining:!data.mining});tick()}
 function toast(t){$('toast').textContent=t;$('toast').style.opacity=1;clearTimeout(window.tt);window.tt=setTimeout(()=>$('toast').style.opacity=0,4500)}
 // ── pixel scene (same sprites as the terminal) ──
 function blit(ctx,sp,x,y,cols,flip,grey){sp.forEach((row,dy)=>{if(flip)row=row.split('').reverse().join('');[...row].forEach((ch,dx)=>{if(ch==='.')return;

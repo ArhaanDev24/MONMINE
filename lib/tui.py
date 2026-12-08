@@ -739,7 +739,7 @@ def follows_hub(cfg, args=None, screen=True):
         print("  Stay awake:        %s" % mm.AWAKE.get(me.get("awake") or data.get("awake") or "plugged",
                                                          mm.AWAKE["plugged"])[0])
         print("  Starts at boot:    %s" % autostart_label(me))
-        print("  Save electricity:  %s" % ("on" if data.get("efficient") else "off"))
+        print("  Save electricity:  %s" % ("on" if me.get("efficient") else "off"))
         print()
     elif err:
         bad_line("Can't reach the hub: %s" % err)
@@ -810,8 +810,8 @@ class Scene:
             rate = mm.fmt_hr(n["hashrate"][0] or n["hashrate"][1]) if n["online"] else "offline"
             if n.get("battery"):
                 rate = "🔋 resting"
-            elif n["online"] and not data["mining"]:
-                rate = "napping"
+            elif n["online"] and (not data["mining"] or n.get("paused")):
+                rate = "napping" if not data["mining"] else "paused"
             out.append({"id": n["id"], "name": n["name"], "state": miner_state(n, data["mining"]),
                         "outfit": n.get("outfit", pixel.outfit_index(n["id"])),
                         "walk": w, "label": "%s\n%s" % (n["name"], rate)})
@@ -1141,7 +1141,8 @@ def ask_power_price(cfg):
         if v.strip() == "":
             return True, "skipped (you can set it later in Settings)"
         try:
-            ok = float(v.replace(",", ".")) >= 0
+            f = float(v.replace(",", "."))
+            ok = 0 <= f < 1e6
         except ValueError:
             ok = False
         return ok, ("ok" if ok else "a number, like 8 or 0.25")
@@ -1334,7 +1335,7 @@ def awake_screen(cfg):
 
 
 def awake_cli(cfg, args):
-    """monmine awake [always|plugged|off|group]: this PC's own sleep setting."""
+    """monmine awake [always|plugged|off|group] [PC name|all] (hub)."""
     if cfg["ROLE"] != "hub" and args:
         return follows_hub(cfg, args)
     if not args:
@@ -1344,10 +1345,16 @@ def awake_cli(cfg, args):
             "ac": "plugged", "no": "off", "sleep": "off", "normal": "off", "group": "", "auto": ""}.get(want, want)
     if want not in mm.AWAKE and want != "":
         print("Choose: always (until switched off), plugged (while plugged in), off (normal sleep), or group")
+        print("Add a PC's name, or 'all':  monmine awake always HP-Laptop")
         return 1
-    nid = mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID")
+    nid, who = cli_target(cfg, args[1:])
+    if nid is False:
+        print(who)
+        return 1
+    if nid is None and want == "":
+        want = "plugged"  # 'all' back to the default
     try:
-        r = mm.hub_call(cfg, "/api/control", {"awake": want, "node": nid})
+        r = mm.hub_call(cfg, "/api/control", {"awake": want, "node": nid} if nid else {"awake": want})
     except Exception as e:
         print("The hub didn't answer: %s" % e)
         return 1
@@ -1355,9 +1362,9 @@ def awake_cli(cfg, args):
         print(r["error"])
         return 1
     if want:
-        print("This PC: %s. %s (within ~15 seconds)." % (mm.AWAKE[want][0], mm.AWAKE[want][1][0].upper() + mm.AWAKE[want][1][1:]))
+        print("%s: %s. %s (within ~15 seconds)." % (who, mm.AWAKE[want][0], mm.AWAKE[want][1][0].upper() + mm.AWAKE[want][1][1:]))
     else:
-        print("This PC now follows the group's setting (within ~15 seconds).")
+        print("%s now follows the group's setting (within ~15 seconds)." % who)
     return 0
 
 
@@ -1688,8 +1695,8 @@ def guide_pages(cfg):
             "  On the hub (or your phone):",
             "  one PC's mode, pause…      monmine → P Each PC",
             "  stop / start all PCs       monmine group stop   ·   monmine group start",
-            "  quieter                    monmine mode eco",
-            "  never sleep                monmine mode always",
+            "  one PC quieter             monmine mode eco <PC name>   (all: monmine mode eco all)",
+            "  one PC never sleeps        monmine mode always <PC name>",
             "  start when the PC turns on monmine autostart on   (on by default)",
             "  use less electricity       monmine power save on",
             "  show the PIN (hub)         monmine code",
@@ -1709,7 +1716,7 @@ def guide_pages(cfg):
             "                            history → xmrig.exe → Actions → Allow on device (monmine defender)",
             "Can't reach the pool        school/office/public Wi-Fi blocks mining: try at home",
             "Phone can't open dashboard  same Wi-Fi as the hub, mobile data off",
-            "Laptop not mining           plug it in, or on the hub: monmine awake always",
+            "Laptop not mining           plug it in, or on the hub: monmine awake always <laptop name>",
             "Hub PC switched off         nothing to do: the other PCs keep mining (also after a restart)",
             "Start over                  monmine setup",
         ]),
@@ -1729,6 +1736,9 @@ def guide_screen(cfg=None, page=None):
     """monmine guide [1-7]: the setup guide in the terminal."""
     cfg = cfg or mm.load()
     pages = guide_pages(cfg)
+    if page and page not in [p[0] for p in pages]:
+        print("The guide has steps 1-%d:  monmine guide 4" % len(pages))
+        return 1
     if not TTY or page:
         for k, title, lines in pages:
             if not page or page == k:
@@ -1918,8 +1928,28 @@ def power_hint(data):
     return txt
 
 
+def cli_target(cfg, words):
+    """Hub CLI: which PC a setting is for. No words = this PC, 'all' = every PC (the
+    group's setting), otherwise a PC's name. Returns (node id or None for all, label),
+    or (False, error)."""
+    if not words:
+        return mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID"), "This PC"
+    name = " ".join(words)
+    if name.lower() in ("all", "every", "group", "everyone"):
+        return None, "All PCs"
+    data, err = fetch(cfg, timeout=4)
+    if not data:
+        return False, "The hub didn't answer: %s" % err
+    nodes = data["nodes"]
+    hit = [n for n in nodes if n["name"].lower() == name.lower()] or \
+          [n for n in nodes if n["name"].lower().startswith(name.lower())]
+    if len(hit) != 1:
+        return False, "No single PC called '%s'. PCs: %s, or: all" % (name, ", ".join(n["name"] for n in nodes))
+    return hit[0]["id"], hit[0]["name"]
+
+
 def mode_cli(cfg, args):
-    """monmine mode [full|balanced|eco|night|auto]: this PC's own mode."""
+    """monmine mode [full|balanced|eco|night|always|auto] [PC name|all] (hub)."""
     if cfg["ROLE"] != "hub" and args:
         return follows_hub(cfg, args)
     if not args:
@@ -1929,10 +1959,14 @@ def mode_cli(cfg, args):
             "always-on": "always"}.get(want, want)
     if want not in mm.MODES and want not in ("", "always"):
         print("Modes: full, balanced, eco, night, always (full speed, never sleeps) or auto = same as the group")
+        print("Add a PC's name, or 'all':  monmine mode eco HP-Laptop")
         return 1
-    nid = mm.read_conf_file(mm.LOCAL_CONF).get("NODE_ID")
+    nid, who = cli_target(cfg, args[1:])
+    if nid is False:
+        print(who)
+        return 1
     try:
-        r = mm.hub_call(cfg, "/api/control", {"mode": want, "node": nid})
+        r = mm.hub_call(cfg, "/api/control", {"mode": want, "node": nid} if nid else {"mode": want})
     except Exception as e:
         print("The hub didn't answer: %s" % e)
         return 1
@@ -1940,9 +1974,11 @@ def mode_cli(cfg, args):
         print(r["error"])
         return 1
     if want == "always":
-        print("This PC now mines at full speed until it is switched off (within ~15 seconds).")
+        print("%s: full speed until switched off (within ~15 seconds)." % who)
+    elif nid:
+        print("%s: %s mode (within ~15 seconds)." % (who, mm.MODES[want][0] if want else "the group's"))
     else:
-        print("This PC now mines in %s mode (within ~15 seconds)." % (mm.MODES[want][0] if want else "the group's"))
+        print("All PCs: %s mode (within ~15 seconds)." % (mm.MODES[want][0] if want else "automatic"))
     return 0
 
 
@@ -2066,7 +2102,7 @@ def remove_screen():
     if TTY:
         clear()
     header("%sRemove MONMINE from this PC%s" % (BOLD, RESET))
-    print("  This deletes %severything%s MONMINE put on %s%s%s:" % (BOLD, RESET, BOLD, cfg.get("NAME") or "this PC", RESET))
+    print("  This deletes %severything%s MONMINE put on %s%s%s:" % (BOLD, RESET, BOLD, cfg.get("WORKER_NAME") or "this PC", RESET))
     print("    • stops mining and removes the background service")
     print("    • removes the 'monmine' command and the hub's firewall rules")
     print("    • sets the power settings back to normal (the PC can sleep again)")

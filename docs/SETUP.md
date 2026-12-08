@@ -210,8 +210,9 @@ To change something, type `monmine` in a terminal to open the menu, or use these
 | Stop all PCs (on the hub) | `monmine group stop` |
 | Start all PCs again (on the hub) | `monmine group start` |
 | Start mining when the PC turns on (on the hub; on by default) | `monmine autostart on` |
-| Make a PC quieter (on the hub) | `monmine mode eco` |
-| Mine nonstop, never sleep (on the hub) | `monmine mode always` |
+| Make one PC quieter (on the hub) | `monmine mode eco HP-Laptop` |
+| One PC mines nonstop, never sleeps (on the hub) | `monmine mode always HP-Laptop` |
+| Same for every PC (on the hub) | `monmine mode eco all` |
 | Use less electricity (on the hub) | `monmine power save on` |
 | See the PIN again (on the hub) | `monmine code` |
 | Change the wallet (on the hub) | `monmine wallet` |
@@ -280,7 +281,7 @@ Nothing to do. The other PCs keep mining to your wallet with the last settings, 
 
 ### Laptop isn't mining
 
-By default, laptops mine **only while plugged in**. Plug it in. To mine on battery too, type `monmine awake always` on the hub (it stops at 15% battery).
+By default, laptops mine **only while plugged in**. Plug it in. To mine on battery too, type `monmine awake always <the laptop's name>` on the hub (it stops at 15% battery).
 
 ### A PC doesn't mine after a restart
 

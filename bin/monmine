@@ -231,7 +231,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=$py $MONMINE_HOME/lib/daemon.py
+ExecStart="$py" "$MONMINE_HOME/lib/daemon.py"
 WorkingDirectory=$MONMINE_HOME
 Restart=always
 RestartSec=15
@@ -510,9 +510,9 @@ ${O}${B}MONMINE${N} — Monero mining for every PC you own, pooled into one wall
   ${B}monmine code${N}            show the PIN to add more PCs
   ${B}monmine doctor${N}          check everything and explain how to fix problems
   ${B}monmine guide${N}           step-by-step guide: wallet, adding PCs, phone, problems
-  ${B}monmine mode${N} [m]        mining mode: full, balanced, eco, night or always (never sleeps)
+  ${B}monmine mode${N} [m] [PC|all] mining mode: full, balanced, eco, night or always (never sleeps)
   ${B}monmine power${N} [save on|off] electricity use and cost; save electricity on or off
-  ${B}monmine awake${N} [a]       stay awake: always (until switched off), plugged or off
+  ${B}monmine awake${N} [a] [PC|all] stay awake: always (until switched off), plugged or off
   ${B}monmine autostart${N} [on|off] start mining when the PC turns on (hub: 'autostart hub on|off')
                           mode, power save, awake, autostart: changed on the hub; joined PCs show them
   ${B}monmine demo${N}            preview the dashboard with pretend PCs
@@ -536,6 +536,7 @@ main() {
     install) cmd_install ;;
     build) cmd_build ;;
     start|restart) cmd_start ;;
+    restart-if-running) if service_running; then cmd_start; fi ;;
     stop) cmd_stop ;;
     logs) cmd_logs ;;
     run) cmd_run ;;

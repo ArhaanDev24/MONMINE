@@ -142,10 +142,10 @@ You rarely need these, because the menu does everything.
 | `monmine tune` [sec\|quick] | Benchmark this PC: fastest and most efficient thread counts (MONMINE also does this by itself) |
 | `monmine logs` / `update` | Miner log / update MONMINE |
 | `monmine uninstall` | Remove the background service, keep the folder and settings |
-| `monmine mode` [full\|balanced\|eco\|night\|always] | Mining mode (hub; no argument: choose for all PCs or one) |
+| `monmine mode` [full\|balanced\|eco\|night\|always] [PC\|all] | Mining mode for a PC by name, `all` PCs, or the hub itself (hub; no argument: a menu) |
 | `monmine power` [save on\|off] | Electricity use and cost; *Save electricity* on or off (hub) |
 | `monmine autostart` [on\|off] | Start mining when the PC turns on (hub; `autostart hub on\|off` for the hub itself) |
-| `monmine awake` [always\|plugged\|off] | Stay awake: mine until switched off, only while plugged in, or let the PC sleep (hub) |
+| `monmine awake` [always\|plugged\|off] [PC\|all] | Stay awake for a PC by name or `all`: mine until switched off, only while plugged in, or let the PC sleep (hub) |
 
 **Each PC (hub):** `monmine` → **[P] Each PC** sets one PC's mode, stay awake, save electricity and start at boot, or pauses it. On the web dashboard each PC's row has the same controls.
 
@@ -182,7 +182,7 @@ The usual suspects:
 
 ## Mining modes
 
-Choose how hard each PC works: **`monmine` → [M] Mining mode**, the dashboard on your phone, or `monmine mode eco` on the hub.
+Choose how hard each PC works: **`monmine` → [M] Mining mode**, the dashboard on your phone, or `monmine mode eco HP-Laptop` (one PC) / `monmine mode eco all` on the hub.
 
 | Mode | What it does |
 |---|---|

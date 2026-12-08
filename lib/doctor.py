@@ -70,14 +70,16 @@ def check_pc(r, cfg):
         if mm.on_battery():
             r.warn("laptop on battery: mining rests until you plug in the charger")
         else:
-            r.ok("laptop plugged in (%s mode)" % mm.MODES[mm.resolve_mode(cfg)[1]][0])
+            st = mm.read_json(mm.STATE_FILE, {}) or {}
+            r.ok("laptop plugged in (%s mode)" % mm.MODES[mm.resolve_mode(cfg, st.get("group"), st.get("pc_mode", ""))[1]][0])
     boot = mm.boot_start_get()
     if boot is True:
         r.ok("starts mining by itself when the PC turns on")
     elif boot is False:
         r.warn("doesn't start by itself when the PC turns on" + (": while the hub is off, you can't control the group"
                                                                 if cfg["ROLE"] == "hub" else ""),
-               "turn it on: monmine autostart %son" % ("hub " if cfg["ROLE"] == "hub" else ""))
+               "turn it on: monmine autostart hub on" if cfg["ROLE"] == "hub" else
+               "turn it on on the hub: monmine → P Each PC → this PC (or the web dashboard)")
 
 
 def check_network(r, cfg):
@@ -295,10 +297,11 @@ def check_mining(r, cfg):
             agent["power_w"], "measured" if agent.get("power_src") == "measured" else "estimated from the CPU",
             agent["power_w"] * 24 / 1000, mm.mode_label(agent.get("mode") or "full", agent.get("mode_now"))))
     awake = agent.get("awake") or "plugged"
-    r.info("stay awake: %s (%s) · change with: monmine awake" % (mm.AWAKE.get(awake, mm.AWAKE["plugged"])[0].lower(),
+    r.info("stay awake: %s (%s) · change on the hub: monmine → P Each PC" % (mm.AWAKE.get(awake, mm.AWAKE["plugged"])[0].lower(),
                                                                 mm.AWAKE.get(awake, mm.AWAKE["plugged"])[1]))
     if awake != "always" and cfg.get("LAPTOP") == "1" and platform.system() == "Darwin":
-        r.info("MacBooks sleep when the lid closes. To keep mining with it closed: monmine awake always")
+        r.info("MacBooks sleep when the lid closes. To keep mining with it closed, on the hub: monmine awake always %s"
+               % cfg["WORKER_NAME"])
     if not agent.get("mining"):
         return
     try:

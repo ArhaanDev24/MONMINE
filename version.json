@@ -1,13 +1,11 @@
 {
-  "version": "3.7.5",
+  "version": "3.7.6",
   "date": "2026-12-08",
   "xmrig": "v6.27.0",
   "notes": [
+    "Hub: set one PC by name from the command line (monmine mode eco HP-Laptop, or all)",
+    "Fixes: no restart loop when an update isn't available yet, safer web dashboard, electricity price checks, doctor hints for joined PCs",
     "Hub: Each PC (menu P) sets one PC's mode, stay awake, save electricity and start at boot, or pauses it; also per PC on the web dashboard",
-    "Joined PCs follow the hub: mining settings (mode, stay awake, start at boot, electricity) are changed only on the hub or your phone",
-    "Joined PCs keep mining when the hub PC is switched off (also after a restart); the mined counter catches up when it's back",
-    "Start when the PC turns on: a setting on the hub for the joined PCs, and one for the hub itself (monmine autostart)",
-    "Web dashboard works properly on phones: big buttons, one card per PC",
-    "Guide in the terminal: clearer layout (monmine guide)"
+    "Joined PCs follow the hub: mining settings (mode, stay awake, start at boot, electricity) are changed only on the hub or your phone"
   ]
 }
