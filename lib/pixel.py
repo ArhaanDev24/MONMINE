@@ -309,10 +309,11 @@ def scene(miners, frame, width_cells, mining=True):
                 last = code
             out.append(ch)
         return "".join(out) + "\033[0m"
-    extra = ""
-    if len(miners) > MAX_VISIBLE:
-        extra = "  +%d more" % (len(miners) - MAX_VISIBLE)
-    return lines + [colored(name_line), colored(rate_line, dim=True) + extra]
+    out = lines + [colored(name_line), colored(rate_line, dim=True)]
+    if len(miners) > MAX_VISIBLE:  # on its own line, so the scene never gets wider than the terminal
+        more = ("+%d more PCs" % (len(miners) - MAX_VISIBLE))[:w]
+        out.append("\033[2m" + more.center(w).rstrip() + "\033[0m")
+    return out
 
 
 def preview_png(path, miners, frame=0, scale=8):
@@ -327,7 +328,7 @@ def preview_png(path, miners, frame=0, scale=8):
     lines = None
     # rebuild the canvas directly to avoid parsing ANSI
     import re
-    lines = scene(miners, frame, 200)[:-2]
+    lines = scene(miners, frame, 200)[:-3 if len(miners) > MAX_VISIBLE else -2]
     h = len(lines) * 2
     w = max(len(re.sub(r"\033\[[0-9;]*m", "", l)) for l in lines)
     img = Image.new("RGB", (w, h), "#101318")

@@ -577,11 +577,13 @@ def wizard_join(laptop, hub=None):
     taken = {n["name"].lower() for n in reply.get("names", []) if n.get("id") != me}
     worker = cfg["WORKER_NAME"]
     if worker.lower() in taken:
+        def numbered(k):  # stays within the 24 characters a name may have
+            return "%s-%d" % (worker[:23 - len(str(k))], k)
         k = 2
-        while ("%s-%d" % (worker, k)).lower() in taken:
+        while numbered(k).lower() in taken:
             k += 1
         note("Another PC in the group is already called %s, so this one gets its own name." % worker)
-        worker = "%s-%d" % (worker, k)
+        worker = numbered(k)
 
     def name_check(v):
         if v.lower() in taken:

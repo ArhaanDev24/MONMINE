@@ -508,8 +508,8 @@ cmd_tune() { # benchmark thread counts: lib/tune.py does the work on every OS
       launchd) as_root launchctl bootout "system/$LABEL" 2>/dev/null || true ;;
       systemd) as_root systemctl stop monmine ;;
     esac
-    stop_leftovers
   fi
+  stop_leftovers  # also a leftover miner: a second one would spoil the benchmark
   # as root, like the background service: same huge pages, MSR and power sensors
   as_root python3 "$MONMINE_HOME/lib/tune.py" "$@" || warn "The benchmark didn't finish."
   as_root chown "$(id -u):$(id -g)" "$MONMINE_HOME/monmine.local.conf" "$RUN_DIR/tune.json" 2>/dev/null || true

@@ -306,7 +306,7 @@ def default_worker_name():
             pass
     if not name:
         name = socket.gethostname().split(".")[0]
-    return "".join(ch if ch.isalnum() or ch in "-_." else "-" for ch in name)[:40] or "monmine"
+    return "".join(ch if ch.isalnum() or ch in "-_." else "-" for ch in name)[:24] or "monmine"
 
 
 # ── Monero address verification (base58 blocks + Keccak-256 checksum) ───────

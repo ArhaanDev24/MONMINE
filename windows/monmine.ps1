@@ -293,8 +293,8 @@ function Cmd-Start {
 }
 
 function Cmd-Stop {
+  Stop-Miners   # also a leftover miner when the background task is gone
   if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
-    Stop-Miners
     Disable-ScheduledTask -TaskName $TaskName | Out-Null   # stays off after reboot
   }
   Ok "Stopped on this PC (stays off after reboot until you start it again)"
@@ -313,7 +313,8 @@ function Cmd-Tune($arg) {
   $py = Ensure-Python
   $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
   $wasRunning = $task -and $task.State -eq "Running"
-  if ($wasRunning) { Step "Pausing mining while benchmarking"; Stop-Miners }
+  if ($wasRunning) { Step "Pausing mining while benchmarking" }
+  Stop-Miners   # a second miner would spoil the benchmark
   # lib\tune.py benchmarks every thread count and saves the fastest (same code on every OS)
   if ($arg) { & $py (Join-Path $Root "lib\tune.py") $arg } else { & $py (Join-Path $Root "lib\tune.py") }
   if ($LASTEXITCODE -ne 0) { Warn "The benchmark didn't finish." }

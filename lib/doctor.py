@@ -329,7 +329,8 @@ def check_mining(r, cfg):
     conn = s.get("connection") or {}
     hp = s.get("hugepages") or [0, 0]
     if hr > 0:
-        r.ok("hashing at %s on %d threads" % (mm.fmt_hr(hr), mm.xmrig_threads(cfg["API_PORT"], cfg["API_TOKEN"])))
+        t = mm.xmrig_threads(cfg["API_PORT"], cfg["API_TOKEN"])
+        r.ok("hashing at %s on %d thread%s" % (mm.fmt_hr(hr), t, "" if t == 1 else "s"))
     elif not conn.get("pool") and up > 60:
         pass  # no pool connection = no work to hash; reported just below
     elif up < 120:
