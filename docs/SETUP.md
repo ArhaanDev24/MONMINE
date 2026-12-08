@@ -274,6 +274,10 @@ Your network blocks mining. That's common at schools, offices and on public Wi-F
 
 The phone must be on the **same Wi-Fi** as the hub, with mobile data off. Check the address with `monmine code` on the hub.
 
+### The hub PC is switched off
+
+Nothing to do. The other PCs keep mining to your wallet with the last settings, also after a restart. You just can't see or change the group until the hub is back on. Then the mined counter catches up.
+
 ### Laptop isn't mining
 
 By default, laptops mine **only while plugged in**. Plug it in. To mine on battery too, type `monmine awake always` (it stops at 15% battery).

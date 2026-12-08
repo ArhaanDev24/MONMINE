@@ -727,6 +727,12 @@ def local_snapshot(cfg):
     return node
 
 
+def mining_here():
+    """Is this PC's background service mining right now (from its heartbeat)?"""
+    a = mm.read_json(os.path.join(mm.RUN_DIR, "agent.json"), {}) or {}
+    return bool(a.get("mining")) and time.time() - a.get("at", 0) < 90
+
+
 def miner_state(n, group_mining):
     if not n["online"]:
         return "sleep"
@@ -791,7 +797,8 @@ def render_dashboard(data, err, frame, scene, notice="", demo=False):
     mining = bool(data and data["mining"])
     out = []
     # title bar
-    state = (GREEN + "● digging" if mining else GOLD + "● paused") + RESET if data else RED + "● hub unreachable" + RESET
+    state = (GREEN + "● digging" if mining else GOLD + "● paused") + RESET if data else \
+        (GOLD + "● hub is off · this PC keeps mining" if mining_here() else RED + "● hub unreachable") + RESET
     title = "%s%s MONMINE %s %s%s%s  %s" % ("\033[48;5;208m\033[38;5;16m" if COLOR else "", BOLD, RESET,
                                          BOLD, data["group"] if data else "", RESET, state)
     if demo:
@@ -997,6 +1004,9 @@ def status(cfg):
         me = local_snapshot(cfg)
         print("hub unreachable (%s)" % err)
         print("this PC: %s, %s" % (me["status"], mm.fmt_hr(me["hashrate"][0])))
+        if mining_here():
+            print("this PC keeps mining with the last settings until the hub is back")
+            return 0
         return 1
     print("%s — %s — %s across %d/%d PCs — est. %s per day" % (
         data["group"], "digging" if data["mining"] else "PAUSED", mm.fmt_hr(data["total"][1] or data["total"][0]),
@@ -1556,6 +1566,7 @@ def guide_pages(cfg):
             "Can't reach the pool        school/office/public Wi-Fi blocks mining: try at home",
             "Phone can't open dashboard  same Wi-Fi as the hub, mobile data off",
             "Laptop not mining           plug it in, or: monmine awake always",
+            "Hub PC switched off         nothing to do: the other PCs keep mining (also after a restart)",
             "Start over                  monmine setup",
         ]),
     ]
@@ -1805,6 +1816,9 @@ def menu():
                                         (GREEN + "digging" if data["mining"] else GOLD + "paused") + RESET)
             if data.get("xmr_day"):
                 line += " · est. %s/day" % mm.fmt_xmr(data["xmr_day"])
+        elif mining_here():
+            line = "%s%s%s · %shub is off · this PC keeps mining (last settings)%s" % (
+                BOLD, cfg["GROUP_NAME"], RESET, GOLD, RESET)
         else:
             line = "%s%s%s · %shub unreachable%s %s(press C to find out why)%s" % (
                 BOLD, cfg["GROUP_NAME"], RESET, RED, RESET, DIM, RESET)

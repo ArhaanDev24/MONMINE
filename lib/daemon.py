@@ -32,6 +32,7 @@ import tune  # noqa: E402
 CHECKIN_EVERY = 15
 NODE_TIMEOUT = 60        # a node is "offline" after this many seconds without a check-in
 REDISCOVER_AFTER = 120   # members look for a moved hub after this long without contact
+OFFLINE_FILE = os.path.join(mm.RUN_DIR, "offline.json")  # hashes mined while the hub was off
 GROUP_KEYS = ("WALLET", "POOL_URL", "POOL_TLS", "BACKUP_POOL_URL", "BACKUP_POOL_TLS",
               "DONATE_LEVEL", "CPU_PRIORITY", "UPDATE_TO", "MODE", "POWER_PRICE", "CURRENCY",
               "AWAKE", "EFFICIENT", "AUTOSTART")
@@ -143,7 +144,9 @@ class Hub:
             name = self.unique_name(node_id, str(body.get("name", "") or "PC")[:40])
             new = node_id not in self.nodes
             n = self.nodes.setdefault(node_id, {"first_seen": time.time()})
-            self.add_mined(n, stats, bool(body.get("mining")))
+            offline_xmr = self.add_offline(n, body.get("offline"), stats)
+            if not offline_xmr:  # (the offline report already covers the gap)
+                self.add_mined(n, stats, bool(body.get("mining")))
             n.update({
                 "name": name, "ip": ip, "os": str(body.get("os", ""))[:20],
                 "cpu": str(body.get("cpu", ""))[:80], "ram_mb": int(body.get("ram_mb", 0) or 0),
@@ -166,6 +169,9 @@ class Hub:
             pc_auto = n.get("autostart", "")
         if new:
             self.event("join", "%s joined the dig!" % n["name"])
+        if offline_xmr:
+            self.event("share", "%s mined about %s while the hub was off" % (
+                n["name"], mm.fmt_xmr(offline_xmr) if offline_xmr >= 0.0001 else "%.8f XMR" % offline_xmr))
         if stats and (stats.get("shares_good") or 0) > 0 and not self.first_share:
             self.first_share = True
             self.event("share", "First share found by %s! The potato cracks." % n["name"])
@@ -222,6 +228,30 @@ class Hub:
         n["mined"] = n.get("mined", 0.0) + x
         self.mined["total"] = self.mined.get("total", 0.0) + x
         self.mined["today"] = self.mined.get("today", 0.0) + x
+
+    def add_offline(self, n, off, stats):
+        """Credit what a PC mined while it couldn't reach the hub (hub switched off).
+        The PC counts its hashes meanwhile and sends them once; implausible numbers
+        are ignored. Returns the XMR credited (call with the lock held)."""
+        if not isinstance(off, dict) or not self.network:
+            return 0.0
+        try:
+            hashes, secs, since = float(off.get("hashes") or 0), float(off.get("secs") or 0), float(off.get("since") or 0)
+        except (TypeError, ValueError):
+            return 0.0
+        now = time.time()
+        if not (0 < secs <= 30 * 86400 and hashes > 0) or since > now or since < now - 31 * 86400:
+            return 0.0
+        hr_now = [float(h or 0) for h in (list((stats or {}).get("hashrate") or []) + [0, 0, 0])[:3]]
+        if hashes / secs > 2 * max(hr_now) + 10000:
+            return 0.0  # faster than this PC can mine: ignore
+        x = (mm.xmr_per_day(hashes / secs, self.network) or 0.0) * secs / 86400.0
+        n["mined"] = n.get("mined", 0.0) + x
+        self.mined["total"] = self.mined.get("total", 0.0) + x
+        midnight = time.mktime(time.strptime(time.strftime("%Y-%m-%d"), "%Y-%m-%d"))
+        today_part = min(1.0, max(0.0, (now - max(since, midnight)) / max(1.0, now - since)))
+        self.mined["today"] = self.mined.get("today", 0.0) + x * today_part
+        return x
 
     def stats(self):
         now = time.time()
@@ -703,6 +733,8 @@ class Agent:
         self.started_at = 0
         self.hub_ok_at = time.time()
         self.rediscover_at = 0
+        self.rediscover_wait = REDISCOVER_AFTER   # grows to 30 min while the hub stays off
+        self.hub_down_logged, self.offline_at = False, None
         self.battery = False
         self.key_rejected = False
         self.latest = ""          # newest MONMINE version on GitHub (as far as we know)
@@ -1038,12 +1070,29 @@ class Agent:
             os._exit(0)
         os.execv(sys.executable, [sys.executable] + sys.argv)
 
+    def count_offline(self, stats):
+        """Hub unreachable: count this PC's hashes, so the hub can add them to the
+        mined counter when it's back. Kept in a file, so a restart doesn't lose them."""
+        now = time.time()
+        hr = float(((stats or {}).get("hashrate") or [0])[0] or 0) if self.running() else 0.0
+        if self.offline_at and hr:
+            dt = min(now - self.offline_at, 60.0)
+            off = mm.read_json(OFFLINE_FILE, {}) or {}
+            off = {"hashes": float(off.get("hashes") or 0) + hr * dt, "secs": float(off.get("secs") or 0) + dt,
+                   "since": off.get("since") or self.offline_at}
+            try:
+                mm.write_json(OFFLINE_FILE, off)
+            except OSError:
+                pass
+        self.offline_at = now if hr else None
+
     def rediscover(self, cfg):
-        """The hub's address changed (new IP from the router)? Find it again."""
-        if self.hub or time.time() - self.rediscover_at < REDISCOVER_AFTER:
+        """The hub's address changed (new IP from the router)? Find it again.
+        While the hub stays off, look less and less often (up to every 30 min)."""
+        if self.hub or time.time() - self.rediscover_at < self.rediscover_wait:
             return
         self.rediscover_at = time.time()
-        log("hub unreachable for a while, looking for it on the network")
+        self.rediscover_wait = min(1800, self.rediscover_wait * 2)
         for h in mm.discover_hubs():
             try:
                 mm.hub_call(dict(cfg, HUB_PORT=str(h["port"])), "/api/hello", addrs=[h["addr"]], timeout=3)
@@ -1079,6 +1128,9 @@ class Agent:
         awake_want = mm.read_conf_file(mm.LOCAL_CONF).get("AWAKE_WANT", "")
         if awake_want:
             report["awake_req"] = awake_want
+        offline = mm.read_json(OFFLINE_FILE, {}) or {}
+        if offline.get("hashes"):
+            report["offline"] = offline
         self.check_for_update()
         state = mm.read_json(mm.STATE_FILE, {}) or {}
         hub_ok = False
@@ -1101,6 +1153,11 @@ class Agent:
             hub_ok = True
             self.key_rejected = False
             self.hub_ok_at = time.time()
+            if offline.get("hashes"):  # the hub has counted it
+                mm.write_json(OFFLINE_FILE, {})
+            if self.hub_down_logged:
+                log("the hub is back")
+            self.hub_down_logged, self.offline_at, self.rediscover_wait = False, None, REDISCOVER_AFTER
         except PermissionError:
             if not self.key_rejected:
                 log("the hub rejected this PC's group key (was the hub set up again?). "
@@ -1110,6 +1167,10 @@ class Agent:
         except Exception as e:
             if not state:
                 self.status = "waiting for the hub (%s)" % e
+            elif not self.hub_down_logged:
+                log("can't reach the hub (switched off?): this PC keeps mining with the last settings")
+                self.hub_down_logged = True
+            self.count_offline(stats)
             if time.time() - self.hub_ok_at > REDISCOVER_AFTER:
                 self.rediscover(cfg)
         group = state.get("group")

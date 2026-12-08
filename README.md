@@ -67,7 +67,7 @@ Change it any time: `monmine mode eco`, the menu, or your phone.
 - ⚡ **Electricity check**: watts and cost per PC, and whether mining pays off
 - 📱 **Phone control**: start, stop and change modes from any device on your Wi-Fi
 - 🔌 **Starts by itself** when a PC turns on: no login, nothing to type (switch it off per PC on the hub)
-- 🔄 **Updates itself** and finds the hub again if its address changes
+- 🔄 **Updates itself**, keeps mining when the hub PC is off, and finds the hub again if its address changes
 - 🩺 **`monmine doctor`** finds problems and tells you the fix
 
 ## ⌨️ Commands

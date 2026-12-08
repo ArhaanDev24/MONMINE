@@ -115,7 +115,7 @@ MONMINE detects laptops by itself and sets them up so the laptop stays usable:
 
 - **One switch for everything.** *Stop mining on all PCs* pauses the whole group within about 15 seconds, and it stays paused after reboots until you start it again.
 - **Change the wallet once.** If you change the wallet or pool on the hub, every PC switches by itself.
-- **Self-healing.** If the hub's IP address changes, the other PCs find it again on the network. If the hub is off, PCs keep mining with the last settings.
+- **Self-healing.** If the hub's IP address changes, the other PCs find it again on the network. If the hub is switched off, the other PCs keep mining to your wallet with the last settings, also after they restart. When the hub is back, what they mined meanwhile is added to the *Mined so far* counter.
 - **Starts when the PC turns on** (no login needed), restarts the miner if it crashes, and keeps desktops awake. See [Start when the PC turns on](#start-when-the-pc-turns-on).
 - **Speed:**
   - Macs and Linux compile XMRig for their own CPU, with a 0% dev fee.
