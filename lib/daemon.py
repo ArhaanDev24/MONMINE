@@ -172,6 +172,7 @@ class Hub:
                 n["awake"] = "" if req == "group" else req  # chosen in setup; the PC sends it once
             pc_mode, pc_awake, pc_eff = n.get("mode", ""), n.get("awake", ""), n.get("efficient", "")
             pc_auto = n.get("autostart", "")
+            paused = bool(n.get("paused"))
         if new:
             self.event("join", "%s joined the dig!" % n["name"])
         if offline_xmr:
@@ -181,7 +182,7 @@ class Hub:
             self.first_share = True
             self.event("share", "First share found by %s! The potato cracks." % n["name"])
         self.save()
-        return {"mining": self.mining, "group": self.group_settings(), "group_name": self.cfg["GROUP_NAME"],
+        return {"mining": self.mining and not paused, "group": self.group_settings(), "group_name": self.cfg["GROUP_NAME"],
                 "name": name, "mode": pc_mode, "awake": pc_awake, "efficient": pc_eff, "autostart": pc_auto}
 
     def old_key(self, node_id):
@@ -277,6 +278,8 @@ class Hub:
                 status = "offline"
             elif not self.mining:
                 status = "napping (group paused)"
+            elif n.get("paused"):
+                status = "paused on the hub"
             else:
                 status = n.get("status") or ""
             nodes.append({
@@ -298,7 +301,7 @@ class Hub:
                 "efficient": bool(n.get("efficient_now")), "pc_efficient": n.get("efficient", ""),
                 "tuning": bool(online and n.get("tuning")),
                 "hub": bool(n.get("is_hub")), "autostart": n.get("autostart_now"),
-                "pc_autostart": n.get("autostart", ""),
+                "pc_autostart": n.get("autostart", ""), "paused": bool(n.get("paused")),
                 "mem_mb": st.get("mem_mb", 0), "rx": st.get("rx", ""), "hugepages": st.get("hugepages"),
             })
             nd = nodes[-1]
@@ -406,7 +409,18 @@ class Hub:
             self.reload()
             self.event("wallet", "Wallet connected! Every PC starts digging for it within 15 seconds.")
             return {"ok": True, "message": why}
-        if "mining" in body:
+        if "mining" in body and body.get("node"):
+            node = str(body["node"])
+            with self.lock:
+                if node not in self.nodes:
+                    return {"error": "unknown PC"}
+                if body["mining"]:
+                    self.nodes[node].pop("paused", None)
+                else:
+                    self.nodes[node]["paused"] = True
+                name = self.nodes[node].get("name", "a PC")
+            self.event("control", "%s %s" % (name, "mines again" if body["mining"] else "paused from the hub"))
+        elif "mining" in body:
             self.mining = bool(body["mining"])
             self.event("control", "Group mining switched %s" % ("ON" if self.mining else "OFF"))
         if str(body.get("mode") or "") == "always":
@@ -1204,7 +1218,7 @@ class Agent:
             return
         if not state.get("mining", True):
             self.stop_xmrig()
-            self.status = "napping (group paused)"
+            self.status = "napping (paused on the hub)"
             return
         if self.proc is not None and self.proc.poll() is not None:
             self.fails += 1
@@ -1453,6 +1467,10 @@ async function setEff(on){const j=await api('api/control',{efficient:on?'1':'0'}
  toast(j.error?'✗ '+j.error:on?'✓ Save electricity on: each PC uses its most efficient thread count':'✓ Save electricity off: every PC mines for the most XMR');tick()}
 async function setAuto(node,on){const j=await api('api/control',node?{autostart:on?'1':'0',node:node}:{autostart:on?'1':'0'});
  toast(j.error?'✗ '+j.error:on?'✓ '+(node?'This PC starts':'Joined PCs start')+' mining by themselves when they turn on':'✓ '+(node?'This PC':'Joined PCs')+' won\'t start by themselves: they mine until they restart');tick()}
+async function setPause(node,on){const j=await api('api/control',{mining:on,node:node});
+ toast(j.error?'✗ '+j.error:on?'✓ This PC mines again within ~15 seconds':'✓ This PC pauses within ~15 seconds');tick()}
+async function setEffPc(node,on){const j=await api('api/control',{efficient:on?'1':'0',node:node});
+ toast(j.error?'✗ '+j.error:on?'✓ Save electricity on for this PC':'✓ Save electricity off for this PC');tick()}
 async function setPrice(){const j=await api('api/control',{power_price:$('eprice').value.trim()||'0',currency:$('ecur').value.trim()||'USD'});
  $('emsg').textContent=j.error?'✗ '+j.error:'✓ saved';$('emsg').style.color=j.error?'var(--bad)':'var(--ok)';tick()}
 async function toggle(){if(data.mining&&!confirm('Stop mining on ALL PCs in the group?'))return;await api('api/control',{mining:!data.mining});tick()}
@@ -1517,7 +1535,7 @@ async function tick(){
    <td class="r" data-l="H/W">${n.hpw?Math.round(n.hpw):'–'}</td>
    <td class="r" data-l="Uptime">${n.online?up(n.uptime):'–'}</td>
    <td class="wide" data-l="Mode">${modeSel(n.id,ALWAYS(n.pc_mode,n.pc_awake),'Group ('+(MODES.find(m=>m[0]===d.mode)||['','Automatic'])[1]+')')}${n.mode_now&&n.mode==='night'?'<br><small>'+(n.mode_now==='full'?'full speed now':'eco now')+'</small>':''}</td>
-   <td class="wide" data-l="Stay awake">${awakeSel(n.id,n.pc_awake||'','Same as group')}<label class="boot"><input type="checkbox" ${boot?'checked':''} onchange="setAuto('${esc(n.id)}',this.checked)">${n.hub?'hub starts':'starts'} when PC turns on</label></td>
+   <td class="wide" data-l="Stay awake">${awakeSel(n.id,n.pc_awake||'','Same as group')}<label class="boot"><input type="checkbox" ${boot?'checked':''} onchange="setAuto('${esc(n.id)}',this.checked)">${n.hub?'hub starts':'starts'} when PC turns on</label><label class="boot"><input type="checkbox" ${(n.pc_efficient?n.pc_efficient==='1':d.efficient)?'checked':''} onchange="setEffPc('${esc(n.id)}',this.checked)">save electricity</label><label class="boot"><input type="checkbox" ${n.paused?'':'checked'} onchange="setPause('${esc(n.id)}',this.checked)">mining</label></td>
    <td class="full"><small>${esc(n.cpu)}${n.threads?' · '+n.threads+' thr':''}</small></td></tr>`}).join('');
  }catch(e){if(e===401){localStorage.removeItem('mmkey');key=null;$('app').hidden=true;$('login').hidden=false}else $('sub').textContent='hub unreachable: '+e}
 }

@@ -147,6 +147,8 @@ You rarely need these, because the menu does everything.
 | `monmine autostart` [on\|off] | Start mining when the PC turns on (hub; `autostart hub on\|off` for the hub itself) |
 | `monmine awake` [always\|plugged\|off] | Stay awake: mine until switched off, only while plugged in, or let the PC sleep (hub) |
 
+**Each PC (hub):** `monmine` → **[P] Each PC** sets one PC's mode, stay awake, save electricity and start at boot, or pauses it. On the web dashboard each PC's row has the same controls.
+
 **Joined PCs follow the hub.** Mining settings (mode, stay awake, start at boot, electricity, stop/start all) are changed only on the hub or the web dashboard. On a joined PC these commands just show the current setting.
 | `monmine remove` | **Delete MONMINE completely** from this PC (asks you to type DELETE) |
 | `monmine defender` | Windows: open Windows Security to allow the miner |

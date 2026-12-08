@@ -1204,6 +1204,90 @@ def mode_screen(cfg):
     pause()
 
 
+def pc_settings_line(data, n):
+    mode = mm.mode_label(n.get("mode") or "", n.get("mode_now")) if n.get("mode") else "Automatic"
+    awake = mm.AWAKE.get(n.get("awake") or "plugged", mm.AWAKE["plugged"])[0]
+    eff = n["pc_efficient"] == "1" if n.get("pc_efficient") else bool(data.get("efficient"))
+    parts = [mode, "awake: " + awake.lower(), "boot: " + autostart_label(n)]
+    if eff:
+        parts.append("saves electricity")
+    if n.get("paused"):
+        parts.insert(0, "PAUSED")
+    return " · ".join(parts)
+
+
+def pcs_screen(cfg):
+    """Hub only: every setting for one PC in one place."""
+    if follows_hub(cfg) is not None:
+        return
+    while True:
+        clear()
+        header("%sEach PC%s" % (BOLD, RESET))
+        data, err = fetch(cfg, timeout=3)
+        if not data:
+            bad_line("Can't reach the hub: %s" % err)
+            pause()
+            return
+        nodes = data["nodes"][:9]
+        note("Pick a PC to change only that one. Mining mode / Stay awake in the menu change all PCs.")
+        print()
+        k = choose([(str(i), "%-16s" % n["name"][:16], pc_settings_line(data, n)) for i, n in enumerate(nodes, 1)]
+                   + [("b", "Back", "")], "PC")
+        if k == "b":
+            return
+        n = nodes[int(k) - 1]
+        while True:
+            clear()
+            header("%s%s%s" % (BOLD, n["name"], RESET))
+            print("  %s\n" % pc_settings_line(data, n))
+            eff = n["pc_efficient"] == "1" if n.get("pc_efficient") else bool(data.get("efficient"))
+            boot = n.get("pc_autostart") != "0" if n.get("hub") else (
+                n["pc_autostart"] == "1" if n.get("pc_autostart") else data.get("autostart", True))
+            kk = choose([("m", "Mining mode", "how hard it works: Full, Balanced, Eco, Night, Always on"),
+                         ("z", "Stay awake", "until switched off, while plugged in, or normal sleep"),
+                         ("e", "Turn save electricity %s" % ("off" if eff else "on"), ""),
+                         ("a", "Turn start when it turns on %s" % ("off" if boot else "on"), ""),
+                         ("p", "Start mining again" if n.get("paused") else "Pause this PC",
+                          "" if n.get("paused") else "it stops mining until you start it again here"),
+                         ("g", "Use the group's settings", "clear this PC's own mode, stay awake and save electricity"),
+                         ("b", "Back", "")], n["name"][:16])
+            body = {"node": n["id"]}
+            if kk == "b":
+                break
+            if kk == "m":
+                opts = [(key[0], mm.MODES[key][0], mm.MODES[key][1]) for key in mm.MODE_ORDER]
+                opts += [("o", "Always on", "Full speed and never sleeps, until you switch the PC off"),
+                         ("g", "Same as the group", "")]
+                m = choose(opts, "Mode")
+                body["mode"] = "" if m == "g" else "always" if m == "o" else next(x for x in mm.MODE_ORDER if x[0] == m)
+            elif kk == "z":
+                body["awake"] = choose_awake(group_ok=True)
+                body["awake"] = "" if body["awake"] == "group" else body["awake"]
+            elif kk == "e":
+                body["efficient"] = "0" if eff else "1"
+            elif kk == "a":
+                body["autostart"] = "0" if boot else "1"
+            elif kk == "p":
+                body["mining"] = bool(n.get("paused"))
+            elif kk == "g":
+                body.update(mode="", awake="", efficient="")
+            try:
+                r = mm.hub_call(cfg, "/api/control", body)
+                if r.get("error"):
+                    bad_line(r["error"])
+                    pause()
+                else:
+                    ok_line("Saved. %s changes within about 15 seconds." % n["name"])
+                    time.sleep(1.2)
+            except Exception as e:
+                bad_line("The hub didn't answer: %s" % e)
+                pause()
+            data, err = fetch(cfg, timeout=3)
+            n = next((x for x in (data or {}).get("nodes", []) if x["id"] == n["id"]), None)
+            if not n:
+                break
+
+
 def awake_screen(cfg):
     if follows_hub(cfg) is not None:
         return
@@ -1602,6 +1686,7 @@ def guide_pages(cfg):
             "  electricity cost           monmine power",
             "",
             "  On the hub (or your phone):",
+            "  one PC's mode, pause…      monmine → P Each PC",
             "  stop / start all PCs       monmine group stop   ·   monmine group start",
             "  quieter                    monmine mode eco",
             "  never sleep                monmine mode always",
@@ -1922,7 +2007,8 @@ def menu():
             ("s", "Stop this PC" if me and me["online"] else "Start this PC", ""),
             ("w", "Wallet & pool", "where your earnings go" if cfg["WALLET"] or not is_hub
              else ORANGE + "connect your wallet to start mining!" + RESET),
-        ] + ([("m", "Mining mode", mode_hint(data, me))] if is_hub else []) + [
+        ] + ([("p", "Each PC", "mode, stay awake, pause… for one PC"),
+              ("m", "Mining mode", mode_hint(data, me))] if is_hub else []) + [
             ("e", "Electricity", power_hint(data) if is_hub else "see what your PCs use"),
         ] + ([("z", "Stay awake", awake_hint(data, me))] if is_hub else []) + [
             ("c", "Check everything", "finds and explains connection or pool problems"),
@@ -1949,6 +2035,8 @@ def menu():
             time.sleep(1.5)
         elif k == "w":
             change_wallet(cfg)
+        elif k == "p":
+            pcs_screen(cfg)
         elif k == "m":
             mode_screen(cfg)
         elif k == "e":

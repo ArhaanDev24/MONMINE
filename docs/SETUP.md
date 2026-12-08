@@ -206,6 +206,7 @@ To change something, type `monmine` in a terminal to open the menu, or use these
 | Watch all PCs mine | `monmine dashboard` |
 | Stop only this PC | `monmine stop` |
 | See electricity cost | `monmine power` |
+| Change or pause one PC (on the hub) | `monmine` → **P** Each PC |
 | Stop all PCs (on the hub) | `monmine group stop` |
 | Start all PCs again (on the hub) | `monmine group start` |
 | Start mining when the PC turns on (on the hub; on by default) | `monmine autostart on` |

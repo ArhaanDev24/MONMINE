@@ -1,8 +1,9 @@
 {
-  "version": "3.7.4",
+  "version": "3.7.5",
   "date": "2026-12-08",
   "xmrig": "v6.27.0",
   "notes": [
+    "Hub: Each PC (menu P) sets one PC's mode, stay awake, save electricity and start at boot, or pauses it; also per PC on the web dashboard",
     "Joined PCs follow the hub: mining settings (mode, stay awake, start at boot, electricity) are changed only on the hub or your phone",
     "Joined PCs keep mining when the hub PC is switched off (also after a restart); the mined counter catches up when it's back",
     "Start when the PC turns on: a setting on the hub for the joined PCs, and one for the hub itself (monmine autostart)",
